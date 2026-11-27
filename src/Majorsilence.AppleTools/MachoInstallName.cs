@@ -33,12 +33,12 @@ public static class MachoInstallName
     public static byte[] Edit(byte[] data, string? newId, IReadOnlyList<(string Old, string New)> changes)
     {
         if (data.Length < HeaderSize || BinaryPrimitives.ReadUInt32LittleEndian(data) != MhMagic64)
-            throw new AppleToolException("AotAnywhere: install_name_tool only supports thin 64-bit Mach-O files.");
+            throw new AppleToolException("apple-tools: install_name_tool only supports thin 64-bit Mach-O files.");
 
         uint ncmds = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(16));
         int sizeofcmds = (int)BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(20));
         if (HeaderSize + sizeofcmds > data.Length)
-            throw new AppleToolException("AotAnywhere: truncated Mach-O load commands.");
+            throw new AppleToolException("apple-tools: truncated Mach-O load commands.");
 
         var commands = new List<byte[]>();
         long firstContent = data.Length;
@@ -49,7 +49,7 @@ public static class MachoInstallName
             uint cmd = BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off));
             int size = (int)BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(off + 4));
             if (size < 8 || off + size > HeaderSize + sizeofcmds)
-                throw new AppleToolException("AotAnywhere: malformed Mach-O load command.");
+                throw new AppleToolException("apple-tools: malformed Mach-O load command.");
             var bytes = data.AsSpan(off, size).ToArray();
 
             if (cmd == LcSegment64)
@@ -79,11 +79,11 @@ public static class MachoInstallName
         }
 
         if (newId is not null && !idSeen)
-            throw new AppleToolException("AotAnywhere: install_name_tool -id given for a file that is not a dylib (no LC_ID_DYLIB).");
+            throw new AppleToolException("apple-tools: install_name_tool -id given for a file that is not a dylib (no LC_ID_DYLIB).");
 
         int newSize = commands.Sum(c => c.Length);
         if (HeaderSize + newSize > firstContent)
-            throw new AppleToolException($"AotAnywhere: not enough header padding to grow the load commands ({HeaderSize + newSize} bytes needed, {firstContent} available).");
+            throw new AppleToolException($"apple-tools: not enough header padding to grow the load commands ({HeaderSize + newSize} bytes needed, {firstContent} available).");
 
         var result = (byte[])data.Clone();
         int end = Math.Max(HeaderSize + sizeofcmds, HeaderSize + newSize);

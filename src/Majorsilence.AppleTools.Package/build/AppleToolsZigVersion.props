@@ -1,0 +1,15 @@
+<Project>
+
+  <!-- The pinned Zig toolchain: the Vezel.Zig.Toolsets package version (the upstream zig version
+       plus a packaging suffix, e.g. 0.17.0.1 == upstream zig 0.17.0).
+
+       The one source of the value: build/AppleToolsZig.targets imports this file, and the package
+       project bakes it into Sdk/Sdk.props at pack time (a consumer's first restore needs it before
+       build/ is imported). CI checks that the workflows' zig setup matches it
+       (eng/check-zig-version.sh). Keep it in step with StuDev.AotAnywhere's ZigVersion, so a
+       solution using both packages restores one zig. -->
+  <PropertyGroup>
+    <AppleToolsZigVersion Condition="'$(AppleToolsZigVersion)' == ''">0.17.0.1</AppleToolsZigVersion>
+  </PropertyGroup>
+
+</Project>

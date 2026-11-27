@@ -7,7 +7,7 @@ namespace Majorsilence.AppleTools.Tests;
 // Checked against Apple's ditto on SkiaSharp's universal simulator framework: byte-identical output.
 public class DittoTests
 {
-    static string Temp() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "aotanywhere-ditto-" + Guid.NewGuid().ToString("N"))).FullName;
+    static string Temp() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "appletools-ditto-" + Guid.NewGuid().ToString("N"))).FullName;
 
     // A universal file with the given (cputype, cpusubtype) slices, each filled with its own byte.
     static byte[] Fat(params (int Cpu, int Sub)[] slices)

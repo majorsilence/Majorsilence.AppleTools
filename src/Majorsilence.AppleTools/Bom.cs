@@ -130,7 +130,7 @@ public sealed class Bom
         public Reader(byte[] data)
         {
             if (data.Length < 32 || Encoding.ASCII.GetString(data, 0, 8) != "BOMStore")
-                throw new AppleToolException("AotAnywhere: not a BOM file.");
+                throw new AppleToolException("apple-tools: not a BOM file.");
             _data = data;
             int indexOffset = (int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(16));
             int variablesOffset = (int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(24));
@@ -159,7 +159,7 @@ public sealed class Bom
         {
             var tree = Variable(name);
             if (Encoding.ASCII.GetString(tree, 0, 4) != "tree")
-                throw new AppleToolException($"AotAnywhere: BOM variable {name} is not a tree.");
+                throw new AppleToolException($"apple-tools: BOM variable {name} is not a tree.");
             var result = new List<(byte[], byte[])>();
             var node = Block((int)BinaryPrimitives.ReadUInt32BigEndian(tree.AsSpan(8)));
             if (BinaryPrimitives.ReadUInt16BigEndian(node) == 0)

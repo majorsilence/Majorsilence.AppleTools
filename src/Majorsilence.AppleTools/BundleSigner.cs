@@ -40,13 +40,13 @@ public static class BundleSigner
     {
         string infoPath = Path.Combine(bundleDir, "Info.plist");
         if (!File.Exists(infoPath))
-            throw new AppleToolException($"AotAnywhere: '{bundleDir}' has no Info.plist.");
+            throw new AppleToolException($"apple-tools: '{bundleDir}' has no Info.plist.");
         byte[] info = File.ReadAllBytes(infoPath);
         var infoDict = Plist.ReadDictionary(info);
         string executable = infoDict.TryGetValue("CFBundleExecutable", out var e) && e is string es ? es
-            : throw new AppleToolException("AotAnywhere: Info.plist has no CFBundleExecutable.");
+            : throw new AppleToolException("apple-tools: Info.plist has no CFBundleExecutable.");
         string identifier = infoDict.TryGetValue("CFBundleIdentifier", out var id) && id is string ids ? ids
-            : throw new AppleToolException("AotAnywhere: Info.plist has no CFBundleIdentifier.");
+            : throw new AppleToolException("apple-tools: Info.plist has no CFBundleIdentifier.");
 
         string sigDir = Path.Combine(bundleDir, "_CodeSignature");
         Directory.CreateDirectory(sigDir);
@@ -69,11 +69,11 @@ public static class BundleSigner
             if (rel == executable || rel.StartsWith("_CodeSignature/", StringComparison.Ordinal))
                 continue;
             if (new FileInfo(full).LinkTarget is not null)
-                throw new AppleToolException($"AotAnywhere: symbolic links in bundles are not supported yet ('{rel}').");
+                throw new AppleToolException($"apple-tools: symbolic links in bundles are not supported yet ('{rel}').");
             // Nested frameworks (signed beforehand, by the workload's own per-framework codesign
             // calls) are sealed file by file as resources, as codesign does for iOS bundles.
             if (rel.Split('/').SkipLast(1).Any(d => d.EndsWith(".appex", StringComparison.Ordinal)))
-                throw new AppleToolException($"AotAnywhere: bundles with app extensions are not supported off-Mac yet ('{rel}').");
+                throw new AppleToolException($"apple-tools: bundles with app extensions are not supported off-Mac yet ('{rel}').");
 
             byte[] content = File.ReadAllBytes(full);
 

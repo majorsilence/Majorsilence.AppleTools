@@ -40,7 +40,7 @@ public static class MachoAutolink
         {
             "arm64" => CPU_TYPE_ARM64,
             "x86_64" => CPU_TYPE_X86_64,
-            _ => throw new AppleToolException($"AotAnywhere: unsupported architecture '{arch}'."),
+            _ => throw new AppleToolException($"apple-tools: unsupported architecture '{arch}'."),
         };
         var objects = new List<ObjectFile>();
         foreach (var path in inputs)

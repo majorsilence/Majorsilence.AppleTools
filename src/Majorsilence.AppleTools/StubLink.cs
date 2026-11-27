@@ -1,7 +1,7 @@
 namespace Majorsilence.AppleTools;
 
 /// <summary>
-/// Makes a link against AotAnywhere's stub sysroot bind each imported symbol to the library
+/// Makes a link against the package's stub sysroot bind each imported symbol to the library
 /// ld64 would pick with the SDK.
 ///
 /// A symbol is often exported by several libraries: the one implementing it, and others that
@@ -181,7 +181,7 @@ public static class StubLink
                 {
                     target = new Entry
                     {
-                        Rels = [$"aotanywhere-previous/lib{synthetic.Count}.tbd"],
+                        Rels = [$"appletools-previous/lib{synthetic.Count}.tbd"],
                         InstallName = moved.InstallName,
                         // As ld64: the version of the library the directive is in.
                         CurrentVersion = e.CurrentVersion,
@@ -211,8 +211,8 @@ public static class StubLink
                 File.WriteAllText(path, text);
             }
         }
-        if (Environment.GetEnvironmentVariable("AOTANYWHERE_APPLE_DEBUG") is "1" or "true")
-            File.WriteAllLines(Path.Combine(linkRoot, "aotanywhere-link.txt"), entries.Concat(synthetic).Select(e =>
+        if (Environment.GetEnvironmentVariable("APPLETOOLS_DEBUG") is "1" or "true")
+            File.WriteAllLines(Path.Combine(linkRoot, "appletools-link.txt"), entries.Concat(synthetic).Select(e =>
                 $"{e.InstallName} autolinked={e.Autolinked} dropped={drop.Contains(e)} chosen={e.Chosen.Count} referenced=[{string.Join(' ', e.Chosen.Keys.Where(k => referenced?.Contains(k) == true).Take(8))}]"));
         string settings = Path.Combine(sysroot, "SDKSettings.json");
         if (File.Exists(settings))
@@ -311,7 +311,7 @@ public static class StubLink
     static (Version MinOS, int Platform) DeploymentTarget(IReadOnlyList<string> args)
     {
         string target = args.FirstOrDefault(a => a.StartsWith("--target=", StringComparison.Ordinal))
-            ?? throw new AppleToolException("AotAnywhere: the link has no --target.");
+            ?? throw new AppleToolException("apple-tools: the link has no --target.");
         bool simulator = target.EndsWith("-simulator", StringComparison.Ordinal);
         string os = target[(target.IndexOf("-ios.", StringComparison.Ordinal) + 5)..];
         if (simulator)

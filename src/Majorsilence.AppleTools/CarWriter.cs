@@ -50,7 +50,7 @@ public sealed class CarWriter
         BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(4), 0x131);  // ui_version
         BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(8), 17);     // storage_version
         BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(16), (uint)_renditions.Count);
-        Encoding.ASCII.GetBytes("AotAnywhere asset catalog compiler\n").CopyTo(header, 20);
+        Encoding.ASCII.GetBytes("Majorsilence.AppleTools actool\n").CopyTo(header, 20);
         Encoding.ASCII.GetBytes("version 1.0").CopyTo(header, 148);
         // uuid (404..419) left zero so output is reproducible; associated checksum 0.
         BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(424), 2);  // schema_version

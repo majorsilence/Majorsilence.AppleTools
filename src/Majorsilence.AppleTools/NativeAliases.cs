@@ -19,7 +19,7 @@ namespace Majorsilence.AppleTools;
 public static class NativeAliases
 {
     /// <summary>The environment variable naming the stand-in library.</summary>
-    public const string ShimVariable = "AOTANYWHERE_DARWIN_SHIM";
+    public const string ShimVariable = "APPLETOOLS_DARWIN_SHIM";
 
     static readonly HashSet<AssemblyLoadContext> attached = [];
     static string? shim;

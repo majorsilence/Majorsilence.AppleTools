@@ -1,5 +1,5 @@
 /*
- * Windows stand-in for the #!/bin/sh tool wrappers (StuDev.AotAnywhere.Apple.targets).
+ * Windows stand-in for the #!/bin/sh tool wrappers (Majorsilence.AppleTools.targets).
  *
  * The iOS workload and the ILCompiler targets launch Xcode tools by bare name (xcrun, clang,
  * codesign, ...). On Windows, Process.Start and cmd.exe only find executables, so each tool
@@ -7,7 +7,7 @@
  *
  *     "<dotnet host>" "<Majorsilence.AppleTools.dll>" <own name> <original arguments>
  *
- * reading the two paths from aotanywhere-tool.cfg next to itself (UTF-8, one per line), and
+ * reading the two paths from appletools-tool.cfg next to itself (UTF-8, one per line), and
  * passing its own command line on verbatim, so the caller's quoting reaches the tool unchanged.
  * Compiled with zig cc at build time.
  */
@@ -20,7 +20,7 @@ static void fail(const char *message)
 {
     DWORD written;
     HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
-    WriteFile(err, "aotanywhere-tool: ", 18, &written, NULL);
+    WriteFile(err, "appletools-tool: ", 18, &written, NULL);
     WriteFile(err, message, (DWORD)strlen(message), &written, NULL);
     WriteFile(err, "\r\n", 2, &written, NULL);
     ExitProcess(1);
@@ -58,16 +58,16 @@ int main(void)
     if (n > 4 && _wcsicmp(name + n - 4, L".exe") == 0)
         name[n - 4] = 0;
 
-    /* aotanywhere-tool.cfg beside the executable. */
+    /* appletools-tool.cfg beside the executable. */
     wcscpy(cfg, self);
-    wcscpy(cfg + (base - self), L"aotanywhere-tool.cfg");
+    wcscpy(cfg + (base - self), L"appletools-tool.cfg");
     HANDLE file = CreateFileW(cfg, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
     if (file == INVALID_HANDLE_VALUE)
-        fail("aotanywhere-tool.cfg not found next to the launcher");
+        fail("appletools-tool.cfg not found next to the launcher");
     static char raw[65536];
     DWORD got = 0;
     if (!ReadFile(file, raw, sizeof raw - 1, &got, NULL))
-        fail("cannot read aotanywhere-tool.cfg");
+        fail("cannot read appletools-tool.cfg");
     CloseHandle(file);
     char *start = raw;
     if (got >= 3 && (unsigned char)raw[0] == 0xEF && (unsigned char)raw[1] == 0xBB && (unsigned char)raw[2] == 0xBF) {
@@ -79,7 +79,7 @@ int main(void)
     wchar_t *rest = next_line(text, host, 32768);
     next_line(rest, dll, 32768);
     if (!host[0] || !dll[0])
-        fail("aotanywhere-tool.cfg must hold the dotnet host and the tool DLL paths");
+        fail("appletools-tool.cfg must hold the dotnet host and the tool DLL paths");
 
     /* Our own arguments: the command line after argv[0], untouched. */
     wchar_t *args = GetCommandLineW();
@@ -118,7 +118,7 @@ int main(void)
     si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
     PROCESS_INFORMATION pi;
     if (!CreateProcessW(NULL, command, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi))
-        fail("cannot start the dotnet host named in aotanywhere-tool.cfg");
+        fail("cannot start the dotnet host named in appletools-tool.cfg");
     WaitForSingleObject(pi.hProcess, INFINITE);
     DWORD code = 1;
     GetExitCodeProcess(pi.hProcess, &code);

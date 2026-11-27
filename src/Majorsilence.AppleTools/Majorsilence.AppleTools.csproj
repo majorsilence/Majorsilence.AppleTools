@@ -20,8 +20,8 @@
     <LangVersion>latest</LangVersion>
     <IsPackable>false</IsPackable>
     <PackageLicenseExpression>MIT OR Apache-2.0 OR BSD-3-Clause</PackageLicenseExpression>
-    <!-- Always launched as `dotnet Majorsilence.AppleTools.dll` (see the wrappers in AotAnywhere's
-         StuDev.AotAnywhere.Apple.targets); a host-specific apphost would be dead weight. -->
+    <!-- Always launched as `dotnet Majorsilence.AppleTools.dll` (see the wrappers in
+         build/Majorsilence.AppleTools.targets); a host-specific apphost would be dead weight. -->
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>
 

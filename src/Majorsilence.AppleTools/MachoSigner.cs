@@ -135,7 +135,7 @@ public static class MachoSigner
 
         var superBlob = SuperBlob(blobs);
         if (superBlob.Length > dataSize)
-            throw new AppleToolException($"AotAnywhere: the code signature ({superBlob.Length} bytes) does not fit the reserved space ({dataSize} bytes).");
+            throw new AppleToolException($"apple-tools: the code signature ({superBlob.Length} bytes) does not fit the reserved space ({dataSize} bytes).");
         superBlob.CopyTo(output, codeLimit);
         return output;
     }
@@ -311,7 +311,7 @@ public static class MachoSigner
     public static byte[] AllocateCodeSignature(byte[] d)
     {
         if (d.Length < 32 || BinaryPrimitives.ReadUInt32LittleEndian(d) != MhMagic64)
-            throw new AppleToolException("AotAnywhere: codesign only supports thin 64-bit Mach-O files.");
+            throw new AppleToolException("apple-tools: codesign only supports thin 64-bit Mach-O files.");
         uint ncmds = BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(16));
         uint sizeofcmds = BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(20));
 
@@ -340,14 +340,14 @@ public static class MachoSigner
         }
 
         if (linkedit < 0)
-            throw new AppleToolException("AotAnywhere: the binary has no __LINKEDIT segment.");
+            throw new AppleToolException("apple-tools: the binary has no __LINKEDIT segment.");
         ulong linkeditOff = BinaryPrimitives.ReadUInt64LittleEndian(d.AsSpan(linkedit + 40));
         ulong linkeditSize = BinaryPrimitives.ReadUInt64LittleEndian(d.AsSpan(linkedit + 48));
         if (linkeditOff + linkeditSize != (ulong)d.Length)
-            throw new AppleToolException("AotAnywhere: cannot add a code signature: __LINKEDIT does not end the file.");
+            throw new AppleToolException("apple-tools: cannot add a code signature: __LINKEDIT does not end the file.");
         int commandsEnd = 32 + (int)sizeofcmds;
         if (firstSection < (ulong)commandsEnd + 16 || d.AsSpan(commandsEnd, 16).IndexOfAnyExcept((byte)0) >= 0)
-            throw new AppleToolException("AotAnywhere: cannot add a code signature: no room after the load commands (link with -headerpad_max_install_names).");
+            throw new AppleToolException("apple-tools: cannot add a code signature: no room after the load commands (link with -headerpad_max_install_names).");
 
         uint dataOff = Align((uint)d.Length, 16);
         var output = new byte[dataOff];
@@ -369,7 +369,7 @@ public static class MachoSigner
         public static Layout Parse(byte[] d)
         {
             if (d.Length < 32 || BinaryPrimitives.ReadUInt32LittleEndian(d) != MhMagic64)
-                throw new AppleToolException("AotAnywhere: codesign only supports thin 64-bit Mach-O files.");
+                throw new AppleToolException("apple-tools: codesign only supports thin 64-bit Mach-O files.");
             uint cpuType = BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(4));
             uint fileType = BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(12));
             uint ncmds = BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(16));
@@ -412,11 +412,11 @@ public static class MachoSigner
             }
 
             if (sigCmd < 0)
-                throw new AppleToolException("AotAnywhere: the binary has no LC_CODE_SIGNATURE load command.");
+                throw new AppleToolException("apple-tools: the binary has no LC_CODE_SIGNATURE load command.");
             if (linkedit < 0)
-                throw new AppleToolException("AotAnywhere: the binary has no __LINKEDIT segment.");
+                throw new AppleToolException("apple-tools: the binary has no __LINKEDIT segment.");
             if (sigOffset > d.Length || sigOffset < linkeditFileOff)
-                throw new AppleToolException("AotAnywhere: LC_CODE_SIGNATURE points outside __LINKEDIT.");
+                throw new AppleToolException("apple-tools: LC_CODE_SIGNATURE points outside __LINKEDIT.");
             // Device platforms: iOS 2, tvOS 3, watchOS 4, bridgeOS 5, visionOS 11.
             bool device = platform is 2 or 3 or 4 or 5 or 11;
             int pageShift = cpuType == CpuTypeArm64 && !device ? PageShift16K : PageShift4K;

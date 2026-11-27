@@ -18,11 +18,13 @@ apple-tools doctor
 | --- | --- |
 | `src/Majorsilence.AppleTools` | One multi-tool, run as `dotnet Majorsilence.AppleTools.dll <tool> [args...]` |
 | `src/Majorsilence.AppleTools.Cli` | The same sources packed as the `apple-tools` .NET tool |
+| `src/Majorsilence.AppleTools.Package` | The `Majorsilence.AppleTools` MSBuild SDK: build targets, zig resolver, SDK entry point |
 | `src/launcher` | C sources compiled with zig on the build host: the Windows wrapper launcher, the Windows `libc.dll` shim and the Linux stand-in for the macOS C library |
 | `src/sysroot` | Generated iOS linker stubs (`.tbd`), made from open-source inputs only |
 | `eng/generate-apple-ios-sysroot.cs` | Regenerates `src/sysroot` |
 | `tests/Majorsilence.AppleTools.Tests` | Unit tests |
 | `test/ios` | The IBTest app (storyboards and an asset catalog, also used as unit test fixtures) and simulator scripts |
+| `test/mixed` | An iOS app and a StuDev.AotAnywhere macOS tool built in one MSBuild process |
 
 ## Commands
 
@@ -55,32 +57,25 @@ The Xcode stand-ins builds run:
 | `strip`, `dsymutil`, `mdimport`, `command` | Small stand-ins for calls the build probes for |
 | `car-dump`, `nib-dump`, `vector-render` | Inspect compiled catalogs, nibs and vector images |
 
-The tools are driven by MSBuild targets that put wrappers named after each tool first on `PATH`.
-Those targets live in [AotAnywhere](https://github.com/StuDevLabs/AotAnywhere)
-(`StuDev.AotAnywhere.Apple`), which is why the environment variables and messages still carry the
-`AOTANYWHERE_` / `AotAnywhere:` prefix.
+The package's MSBuild targets (`src/Majorsilence.AppleTools.Package/build`) put wrappers named
+after each tool first on `PATH` for the build; [docs/reference.md](docs/reference.md) has the
+properties and what is covered.
 
 ## Packages
 
 | Package | For |
 | --- | --- |
 | `Majorsilence.AppleTools.Cli` | The `apple-tools` .NET tool (`dotnet tool install -g`) |
-| `Majorsilence.AppleTools` | Builds: the tool, launcher sources and linker stubs, consumed by MSBuild targets |
+| `Majorsilence.AppleTools` | Builds: an MSBuild SDK (`<Sdk Name="Majorsilence.AppleTools" Version="..." />`) |
 
-The `Majorsilence.AppleTools` NuGet package carries the tool, the launcher sources and the linker
-stubs, and no build logic. Its build props tell the consuming targets where they are:
-
-| Property | Points at |
-| --- | --- |
-| `MajorsilenceAppleToolsDir` | `tools/`, holding `Majorsilence.AppleTools.dll` |
-| `MajorsilenceAppleToolsLauncherDir` | `tools/launcher/`, the C sources to compile with zig |
-| `MajorsilenceAppleToolsSysroot` | `sysroot`, the iOS linker stubs |
-
-`StuDev.AotAnywhere.Apple` depends on it. To pack locally:
+`Majorsilence.AppleTools` holds the build targets (`build/`), the tool (`tools/`), the launcher
+sources compiled with zig on the build host (`tools/launcher/`) and the linker stubs (`sysroot/`).
+`AppleToolsDir`, `AppleToolsLauncherDir` and `AppleToolsSysroot` point the targets at a local
+build instead. To pack locally:
 
 ```sh
-dotnet pack src/Majorsilence.AppleTools.Package/Majorsilence.AppleTools.nuproj -c Release -p:Version=0.1.0-dev
-dotnet pack src/Majorsilence.AppleTools.Cli -c Release -p:Version=0.1.0-dev
+dotnet pack src/Majorsilence.AppleTools.Package/Majorsilence.AppleTools.nuproj -c Release -p:Version=0.3.0-dev
+dotnet pack src/Majorsilence.AppleTools.Cli -c Release -p:Version=0.3.0-dev
 ```
 
 The packages go to `artifacts/`. Pushing a tag `v<version>` publishes both to nuget.org

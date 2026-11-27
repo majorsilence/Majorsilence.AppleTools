@@ -9,7 +9,7 @@ namespace Majorsilence.AppleTools.Tests;
 // executable is 0755 and every entry is marked as made on Unix.
 public class ZipToolTests
 {
-    static string Temp() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "aotanywhere-zip-" + Guid.NewGuid().ToString("N"))).FullName;
+    static string Temp() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "appletools-zip-" + Guid.NewGuid().ToString("N"))).FullName;
 
     static readonly byte[] MachO = [0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0x00, 0x00, 0x01];
 

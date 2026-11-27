@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- iOS validation app for StuDev.AotAnywhere.Apple (see .github/workflows/ios-validation.yml):
+  <!-- iOS validation app for Majorsilence.AppleTools (see .github/workflows/ios-validation.yml):
        storyboards (navigation, controls and segues; tab bar; tables, collections, gestures,
        unwind segues and a storyboard reference; pickers, map and web views, every gesture
        recognizer, table header/footer views, collection section views and a custom layout)

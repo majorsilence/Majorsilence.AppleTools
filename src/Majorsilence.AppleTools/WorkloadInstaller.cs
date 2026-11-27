@@ -23,7 +23,7 @@ public static class WorkloadInstaller
     public static async Task<int> RunAsync(string? requested, string dotnet, TextWriter log)
     {
         var sdk = DotnetInstall.Find(dotnet)
-            ?? throw new AppleToolException($"AotAnywhere: could not run '{dotnet} --list-sdks'. Install the .NET SDK, or pass --dotnet <path to dotnet>.");
+            ?? throw new AppleToolException($"apple-tools: could not run '{dotnet} --list-sdks'. Install the .NET SDK, or pass --dotnet <path to dotnet>.");
         string band = FeatureBand(sdk.Version);
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
 
@@ -31,7 +31,7 @@ public static class WorkloadInstaller
             requested = await LatestAsync(http, band);
         log.WriteLine($"iOS workload {requested} (.NET SDK {sdk.Version}, band {band}, at {sdk.Root})");
         if (!IsWritable(sdk.Root))
-            throw new AppleToolException($"AotAnywhere: the .NET install at '{sdk.Root}' is not writable. Run this with the rights to write there, or install .NET where you can (https://dot.net/v1/dotnet-install.sh, `--install-dir`) and pass its dotnet with --dotnet.");
+            throw new AppleToolException($"apple-tools: the .NET install at '{sdk.Root}' is not writable. Run this with the rights to write there, or install .NET where you can (https://dot.net/v1/dotnet-install.sh, `--install-dir`) and pass its dotnet with --dotnet.");
 
         // The manifest, pinned the way `dotnet workload install --from-rollback-file` does it. With
         // no workloads installed, `workload update` only installs manifests.
@@ -48,7 +48,7 @@ public static class WorkloadInstaller
         }
         string manifests = Path.Combine(sdk.Root, "sdk-manifests", band);
         if (!File.Exists(Path.Combine(manifests, IosManifest, requested, "WorkloadManifest.json")))
-            throw new AppleToolException($"AotAnywhere: the iOS workload manifest {requested} was not installed under '{manifests}'.");
+            throw new AppleToolException($"apple-tools: the iOS workload manifest {requested} was not installed under '{manifests}'.");
 
         foreach (var (id, version) in ResolvePacks(manifests, requested, HostRid()))
         {
@@ -81,7 +81,7 @@ public static class WorkloadInstaller
     public static string FeatureBand(string sdkVersion)
     {
         var parts = sdkVersion.Split('.', '-');
-        return parts.Length >= 2 ? $"{parts[0]}.{parts[1]}.100" : throw new AppleToolException($"AotAnywhere: unexpected .NET SDK version '{sdkVersion}'.");
+        return parts.Length >= 2 ? $"{parts[0]}.{parts[1]}.100" : throw new AppleToolException($"apple-tools: unexpected .NET SDK version '{sdkVersion}'.");
     }
 
     /// <summary>
@@ -119,7 +119,7 @@ public static class WorkloadInstaller
                     packs[name] = o;
         }
         if (!workloads.ContainsKey("ios"))
-            throw new AppleToolException($"AotAnywhere: no 'ios' workload in the manifests under '{manifestsDir}'.");
+            throw new AppleToolException($"apple-tools: no 'ios' workload in the manifests under '{manifestsDir}'.");
 
         var wanted = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -170,7 +170,7 @@ public static class WorkloadInstaller
         byte[] index = await GetAsync(http, $"{Feed}/{IosManifest}.manifest-{band}/index.json");
         var versions = JsonNode.Parse(index)?["versions"]?.AsArray().Select(v => v?.GetValue<string>()).OfType<string>().Where(v => !v.Contains('-')).ToList();
         return versions is { Count: > 0 } ? versions.OrderBy(v => v, VersionOrder.Instance).Last()
-            : throw new AppleToolException($"AotAnywhere: nuget.org lists no iOS workload manifest for .NET band {band}.");
+            : throw new AppleToolException($"apple-tools: nuget.org lists no iOS workload manifest for .NET band {band}.");
     }
 
     static async Task<byte[]> GetAsync(HttpClient http, string url)
@@ -187,7 +187,7 @@ public static class WorkloadInstaller
             }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
             {
-                throw new AppleToolException($"AotAnywhere: could not download {url}: {e.Message}");
+                throw new AppleToolException($"apple-tools: could not download {url}: {e.Message}");
             }
         }
     }
@@ -197,10 +197,10 @@ public static class WorkloadInstaller
         var psi = new ProcessStartInfo(dotnet) { UseShellExecute = false };
         foreach (var a in arguments)
             psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi) ?? throw new AppleToolException($"AotAnywhere: could not start '{dotnet}'.");
+        using var p = Process.Start(psi) ?? throw new AppleToolException($"apple-tools: could not start '{dotnet}'.");
         p.WaitForExit();
         if (p.ExitCode != 0)
-            throw new AppleToolException($"AotAnywhere: `dotnet {string.Join(' ', arguments)}` failed (exit code {p.ExitCode}).");
+            throw new AppleToolException($"apple-tools: `dotnet {string.Join(' ', arguments)}` failed (exit code {p.ExitCode}).");
     }
 
     static bool IsWritable(string dir)

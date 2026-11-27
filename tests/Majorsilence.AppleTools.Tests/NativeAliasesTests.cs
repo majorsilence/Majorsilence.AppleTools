@@ -37,9 +37,9 @@ public class NativeAliasesTests
             .Select(d => Path.Combine(d, "zig")).FirstOrDefault(File.Exists);
         if (zig is null)
             return; // the CI hosts that run this have the patched zig on PATH
-        string dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "aotanywhere-shim-" + Guid.NewGuid().ToString("N"))).FullName;
+        string dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "appletools-shim-" + Guid.NewGuid().ToString("N"))).FullName;
         string source = Path.Combine(TestPaths.RepoRoot, "src", "launcher", "darwin-shim.c");
-        string shim = Path.Combine(dir, "libaotanywhere-darwin.so");
+        string shim = Path.Combine(dir, "libappletools-darwin.so");
         using (var p = Process.Start(zig, ["cc", "-O2", "-shared", "-fPIC", source, "-o", shim]))
             await p.WaitForExitAsync();
         string file = Path.Combine(dir, "data.bin");

@@ -23,7 +23,7 @@ public sealed class TbdLibrary
 /// <summary>
 /// Reads and writes the YAML (version 4) text-based stubs that Apple's linkers - and zig's -
 /// link against in place of real dylibs. Reading is used only to attribute symbols to libraries
-/// (by the maintainer-run stub generators); writing produces AotAnywhere's own minimal stubs.
+/// (by the maintainer-run stub generators); writing produces this package's own minimal stubs.
 /// </summary>
 public static class Tbd
 {

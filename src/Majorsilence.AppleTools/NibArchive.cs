@@ -147,7 +147,7 @@ public sealed class NibArchive
     public static NibArchive Read(byte[] data)
     {
         if (data.Length < 50 || Encoding.ASCII.GetString(data, 0, 10) != "NIBArchive")
-            throw new AppleToolException("AotAnywhere: not a NIBArchive.");
+            throw new AppleToolException("apple-tools: not a NIBArchive.");
         int H(int i) => BitConverter.ToInt32(data, 10 + i * 4);
         int objectCount = H(2), objectsOffset = H(3), keyCount = H(4), keysOffset = H(5), itemsOffset = H(7), classCount = H(8), classesOffset = H(9);
 
@@ -202,7 +202,7 @@ public sealed class NibArchive
                 case Data: { int len = ReadVarInt(data, ref pos); value = data.AsSpan(pos, len).ToArray(); pos += len; break; }
                 case Null: break;
                 case Ref: reference = BitConverter.ToInt32(data, pos); pos += 4; break;
-                default: throw new AppleToolException($"AotAnywhere: unknown NIB value type {tag}.");
+                default: throw new AppleToolException($"apple-tools: unknown NIB value type {tag}.");
             }
             items.Add((key, value, reference));
         }

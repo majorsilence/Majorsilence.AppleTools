@@ -17,7 +17,7 @@ public static class Plist
         data.AsSpan().StartsWith("bplist00"u8) ? ReadBinary(data) : ReadXml(data);
 
     public static Dictionary<string, object> ReadDictionary(byte[] data) =>
-        Read(data) as Dictionary<string, object> ?? throw new AppleToolException("AotAnywhere: expected a property list whose root is a dictionary.");
+        Read(data) as Dictionary<string, object> ?? throw new AppleToolException("apple-tools: expected a property list whose root is a dictionary.");
 
     #region XML
 
@@ -26,9 +26,9 @@ public static class Plist
         var doc = new XmlDocument { XmlResolver = null };
         using (var reader = XmlReader.Create(new MemoryStream(data), new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null }))
             doc.Load(reader);
-        var root = doc.DocumentElement ?? throw new AppleToolException("AotAnywhere: empty property list.");
+        var root = doc.DocumentElement ?? throw new AppleToolException("apple-tools: empty property list.");
         var value = root.ChildNodes.OfType<XmlElement>().FirstOrDefault()
-            ?? throw new AppleToolException("AotAnywhere: property list has no root value.");
+            ?? throw new AppleToolException("apple-tools: property list has no root value.");
         return ParseXml(value);
     }
 
@@ -42,7 +42,7 @@ public static class Plist
                 for (int i = 0; i + 1 < children.Count; i += 2)
                 {
                     if (children[i].Name != "key")
-                        throw new AppleToolException("AotAnywhere: malformed property list dictionary.");
+                        throw new AppleToolException("apple-tools: malformed property list dictionary.");
                     dict[children[i].InnerText] = ParseXml(children[i + 1]);
                 }
                 return dict;
@@ -63,7 +63,7 @@ public static class Plist
             case "date":
                 return DateTime.Parse(e.InnerText.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
             default:
-                throw new AppleToolException($"AotAnywhere: unsupported property list element <{e.Name}>.");
+                throw new AppleToolException($"apple-tools: unsupported property list element <{e.Name}>.");
         }
     }
 
@@ -124,7 +124,7 @@ public static class Plist
                 sb.Append(indent).Append("<date>").Append(dt.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture)).Append("</date>\n");
                 break;
             default:
-                throw new AppleToolException($"AotAnywhere: cannot write a {value.GetType().Name} to a property list.");
+                throw new AppleToolException($"apple-tools: cannot write a {value.GetType().Name} to a property list.");
         }
     }
 
@@ -137,7 +137,7 @@ public static class Plist
     static object ReadBinary(byte[] data)
     {
         if (data.Length < 40)
-            throw new AppleToolException("AotAnywhere: truncated binary property list.");
+            throw new AppleToolException("apple-tools: truncated binary property list.");
         var trailer = data.AsSpan(data.Length - 32);
         int offsetSize = trailer[6];
         int refSize = trailer[7];
@@ -166,7 +166,7 @@ public static class Plist
         public object Object(long index, int depth)
         {
             if (depth > 64 || index < 0 || index >= offsets.Length)
-                throw new AppleToolException("AotAnywhere: malformed binary property list.");
+                throw new AppleToolException("apple-tools: malformed binary property list.");
             int at = (int)offsets[index];
             byte marker = data[at];
             int type = marker >> 4, info = marker & 0xf;
@@ -177,13 +177,13 @@ public static class Plist
                     {
                         0x8 => false,
                         0x9 => true,
-                        _ => throw new AppleToolException("AotAnywhere: unsupported binary property list value."),
+                        _ => throw new AppleToolException("apple-tools: unsupported binary property list value."),
                     };
                 case 0x1:
                 {
                     int n = 1 << info;
                     if (n > 8)
-                        throw new AppleToolException("AotAnywhere: 128-bit integers are not supported.");
+                        throw new AppleToolException("apple-tools: 128-bit integers are not supported.");
                     return (long)ReadUInt(data, at + 1, n);
                 }
                 case 0x2:
@@ -222,13 +222,13 @@ public static class Plist
                     for (int i = 0; i < len; i++)
                     {
                         var key = Object(Ref(start + i * refSize), depth + 1) as string
-                            ?? throw new AppleToolException("AotAnywhere: binary property list dictionary key is not a string.");
+                            ?? throw new AppleToolException("apple-tools: binary property list dictionary key is not a string.");
                         dict[key] = Object(Ref(start + (int)(len + i) * refSize), depth + 1);
                     }
                     return dict;
                 }
                 default:
-                    throw new AppleToolException($"AotAnywhere: unsupported binary property list object type 0x{type:x}.");
+                    throw new AppleToolException($"apple-tools: unsupported binary property list object type 0x{type:x}.");
             }
         }
 

@@ -41,14 +41,14 @@ public sealed class Png
     public static (int Width, int Height) ReadSize(byte[] data)
     {
         if (data.Length < 24 || !data.AsSpan(0, 8).SequenceEqual(Signature))
-            throw new AppleToolException("AotAnywhere: not a PNG file.");
+            throw new AppleToolException("apple-tools: not a PNG file.");
         return ((int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(16)), (int)BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(20)));
     }
 
     public static Png Decode(byte[] data)
     {
         if (data.Length < 8 || !data.AsSpan(0, 8).SequenceEqual(Signature))
-            throw new AppleToolException("AotAnywhere: not a PNG file.");
+            throw new AppleToolException("apple-tools: not a PNG file.");
 
         int width = 0, height = 0, depth = 0, colorType = 0;
         byte[]? palette = null, trns = null;
@@ -67,7 +67,7 @@ public sealed class Png
                     depth = body[8];
                     colorType = body[9];
                     if (body[12] != 0)
-                        throw new AppleToolException("AotAnywhere: interlaced PNGs are not supported; save the image non-interlaced.");
+                        throw new AppleToolException("apple-tools: interlaced PNGs are not supported; save the image non-interlaced.");
                     break;
                 case "PLTE": palette = body.ToArray(); break;
                 case "tRNS": trns = body.ToArray(); break;
@@ -76,9 +76,9 @@ public sealed class Png
             }
         }
         if (width <= 0 || height <= 0)
-            throw new AppleToolException("AotAnywhere: PNG has no image header.");
+            throw new AppleToolException("apple-tools: PNG has no image header.");
 
-        int channels = colorType switch { 0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4, _ => throw new AppleToolException($"AotAnywhere: unknown PNG colour type {colorType}.") };
+        int channels = colorType switch { 0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4, _ => throw new AppleToolException($"apple-tools: unknown PNG colour type {colorType}.") };
         int bitsPerPixel = channels * depth;
         int stride = (width * bitsPerPixel + 7) / 8;
         int bpp = Math.Max(1, bitsPerPixel / 8);
@@ -104,7 +104,7 @@ public sealed class Png
                     2 => (byte)b,
                     3 => (byte)((a + b) / 2),
                     4 => Paeth(a, b, c),
-                    _ => throw new AppleToolException($"AotAnywhere: unknown PNG filter {filter}."),
+                    _ => throw new AppleToolException($"apple-tools: unknown PNG filter {filter}."),
                 };
             }
             row.CopyTo(prior);
@@ -148,7 +148,7 @@ public sealed class Png
                     case 3:
                         int i = Sample(0);
                         if (palette is null || i * 3 + 2 >= palette.Length)
-                            throw new AppleToolException("AotAnywhere: PNG palette index out of range.");
+                            throw new AppleToolException("apple-tools: PNG palette index out of range.");
                         r = palette[i * 3]; g = palette[i * 3 + 1]; b = palette[i * 3 + 2];
                         if (trns is not null && i < trns.Length)
                             alpha = trns[i];

@@ -9,7 +9,7 @@ public class SyntheticXcodeTests
 {
     static string Generate()
     {
-        var app = Path.Combine(Path.GetTempPath(), "aotanywhere-synthetic-" + Guid.NewGuid().ToString("N"), "Xcode.app");
+        var app = Path.Combine(Path.GetTempPath(), "appletools-synthetic-" + Guid.NewGuid().ToString("N"), "Xcode.app");
         SyntheticXcode.Write(app, "27.0", "27.0");
         return app;
     }

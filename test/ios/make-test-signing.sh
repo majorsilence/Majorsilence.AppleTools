@@ -19,7 +19,7 @@ extendedKeyUsage = critical, codeSigning
 CNF
 # MSYS_NO_PATHCONV: keep Git Bash on Windows from rewriting the /UID=... subject as a path.
 MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 30 \
-  -config ext.cnf -extensions v3 -subj "/UID=$team/CN=Apple Development: AotAnywhere CI ($team)/OU=$team/O=AotAnywhere CI/C=CA"
+  -config ext.cnf -extensions v3 -subj "/UID=$team/CN=Apple Development: AppleTools CI ($team)/OU=$team/O=AppleTools CI/C=CA"
 printf 'ci-password\n' > dev.p12.password
 openssl pkcs12 -export -inkey key.pem -in cert.pem -out dev.p12 -passout pass:ci-password
 cert=$(openssl x509 -in cert.pem -outform der | base64 | tr -d '\r\n')
@@ -40,11 +40,11 @@ cat > profile.plist <<PLIST
 		<key>keychain-access-groups</key><array><string>$team.*</string></array>
 	</dict>
 	<key>ExpirationDate</key><date>2099-01-01T00:00:00Z</date>
-	<key>Name</key><string>AotAnywhere CI Development</string>
+	<key>Name</key><string>AppleTools CI Development</string>
 	<key>Platform</key><array><string>iOS</string></array>
 	<key>ProvisionedDevices</key><array><string>00008110-000000000000001E</string></array>
 	<key>TeamIdentifier</key><array><string>$team</string></array>
-	<key>TeamName</key><string>AotAnywhere CI</string>
+	<key>TeamName</key><string>AppleTools CI</string>
 	<key>UUID</key><string>5A0C1E2D-3F4B-4C5D-8E6F-7A8B9C0D1E2F</string>
 	<key>Version</key><integer>1</integer>
 </dict>

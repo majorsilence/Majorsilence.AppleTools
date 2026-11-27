@@ -33,7 +33,7 @@ public static class EntitlementsDer
             .OrderBy(kv => Encoding.UTF8.GetBytes(kv.Key), ByteOrder.Instance)
             .SelectMany(kv => Tlv(0x30, [.. Tlv(0x0c, Encoding.UTF8.GetBytes(kv.Key)), .. EncodeValue(kv.Value)]))
             .ToArray()),
-        _ => throw new AppleToolException($"AotAnywhere: entitlement values of type {value.GetType().Name} cannot be DER-encoded."),
+        _ => throw new AppleToolException($"apple-tools: entitlement values of type {value.GetType().Name} cannot be DER-encoded."),
     };
 
     // Minimal two's-complement big-endian.

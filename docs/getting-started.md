@@ -4,10 +4,9 @@ This guide sets up a machine to build .NET iOS apps (`net10.0-ios`, Native AOT) 
 for the simulator and for your own devices. These are **local development builds**: App Store
 and TestFlight builds still need a Mac with Xcode.
 
-The build itself runs through
-[`StuDev.AotAnywhere.Apple`](https://github.com/StuDevLabs/AotAnywhere), whose MSBuild targets put
-this repository's tools in front of the iOS workload. The `apple-tools` command below gets the
-machine ready and makes the signing files a device build needs.
+Two packages do the work: the `Majorsilence.AppleTools` MSBuild SDK, which a project references
+to build, and the `apple-tools` command, which gets the machine ready and makes the signing files
+a device build needs. The [reference](reference.md) has the details.
 
 ## 1. Install the .NET 10 SDK and apple-tools
 
@@ -60,7 +59,7 @@ Add the SDK to the app's project file:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="StuDev.AotAnywhere.Apple" Version="..." />
+  <Sdk Name="Majorsilence.AppleTools" Version="0.3.0" />
   <PropertyGroup>
     <TargetFramework>net10.0-ios</TargetFramework>
     <PublishAot>true</PublishAot>
@@ -124,9 +123,9 @@ provisioning profile. Without a Mac's Keychain Access:
 
    ```sh
    dotnet publish -c Release -r ios-arm64 \
-     -p:AotAnywhereSignP12File=dev.p12 \
-     -p:AotAnywhereSignP12PasswordFile=dev.p12.password \
-     -p:AotAnywhereProvisioningProfile=MyApp_Development.mobileprovision
+     -p:AppleToolsSignP12File=dev.p12 \
+     -p:AppleToolsSignP12PasswordFile=dev.p12.password \
+     -p:AppleToolsProvisioningProfile=MyApp_Development.mobileprovision
    ```
 
    The `.ipa` is under `bin/Release/net10.0-ios/ios-arm64/publish/`.
@@ -143,6 +142,5 @@ iTunes or the Apple Devices app installs.
 
 Metal shaders, Core ML models, SceneKit assets, texture atlases and `.dSYM` bundles need Apple's
 own compilers; a project that uses them stops with an error naming the item. App extensions
-can't be signed yet. AotAnywhere's
-[iOS targets](https://github.com/StuDevLabs/AotAnywhere/blob/master/docs/ios-targets.md) page
-lists what the storyboard and asset catalog compilers cover.
+can't be signed yet. The [reference](reference.md#whats-covered) lists what the storyboard and
+asset catalog compilers cover.

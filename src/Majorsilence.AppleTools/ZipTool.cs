@@ -40,7 +40,7 @@ public static class ZipTool
                         case '9': level = CompressionLevel.SmallestSize; break;
                         case '0': level = CompressionLevel.NoCompression; break;
                         case >= '1' and <= '8': break;
-                        default: throw new AppleToolException($"AotAnywhere: zip option '-{c}' is not supported.");
+                        default: throw new AppleToolException($"apple-tools: zip option '-{c}' is not supported.");
                     }
                 continue;
             }
@@ -77,7 +77,7 @@ public static class ZipTool
             return;
         }
         if (!info.Exists)
-            throw new AppleToolException($"AotAnywhere: zip: '{path}' does not exist.");
+            throw new AppleToolException($"apple-tools: zip: '{path}' does not exist.");
         entries.Add(new Entry(name, ModeOf(path, InferredMode(File.ReadAllBytes(path))), () => File.ReadAllBytes(path), null));
     }
 
@@ -173,13 +173,13 @@ public static class ZipTool
                 break;
             }
         if (eocd < 0)
-            throw new AppleToolException("AotAnywhere: zip: end of central directory not found.");
+            throw new AppleToolException("apple-tools: zip: end of central directory not found.");
         int count = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(eocd + 10));
         int pos = (int)BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(eocd + 16));
         for (int i = 0; i < count; i++)
         {
             if (BinaryPrimitives.ReadUInt32LittleEndian(zip.AsSpan(pos)) != 0x02014b50)
-                throw new AppleToolException("AotAnywhere: zip: bad central directory header.");
+                throw new AppleToolException("apple-tools: zip: bad central directory header.");
             zip[pos + 5] = 3;
             int n = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(pos + 28));
             int m = BinaryPrimitives.ReadUInt16LittleEndian(zip.AsSpan(pos + 30));

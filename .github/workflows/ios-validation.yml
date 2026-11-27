@@ -1,0 +1,266 @@
+name: iOS Validation
+
+# Majorsilence.AppleTools end to end, from every host family:
+#   build    - on Linux, Windows and macOS, for each supported iOS workload version (pinned with a
+#              rollback file; on Linux installed by apple-tools install-workload):
+#              test/ios/IBTest (storyboards, asset catalog) for the simulator and as a device app
+#              signed with a throwaway identity, linked by the zig the package restores from NuGet.
+#   mixed    - on Linux: an iOS app and a macOS tool built by upstream StuDev.AotAnywhere in one
+#              MSBuild process (test/mixed/mixed.proj), so neither package affects the other.
+#   validate - on a Mac: Apple's codesign checks every build's apps, each simulator build runs its
+#              self-tests in a simulator, the signed .ipa files are inspected, and the mixed
+#              build's macOS tool runs.
+# Experimental entries (the newest unpinned workload) are reported but don't fail the run. These
+# are local-development builds; App Store distribution is out of scope (see the README).
+#
+# Runners are GitHub-hosted by default; set the repository variables IOS_LINUX_RUNNER,
+# IOS_WINDOWS_RUNNER and IOS_MACOS_RUNNER to use others.
+
+on:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'test/**'
+      - '.github/workflows/ios-validation.yml'
+  push:
+    branches: [ main ]
+    paths:
+      - 'src/**'
+      - 'test/**'
+      - '.github/workflows/ios-validation.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+
+jobs:
+  build:
+    name: ${{ matrix.host }} / iOS ${{ matrix.workload }}
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        host: [ linux, windows, macos ]
+        # Microsoft.iOS.Sdk versions (the workload's iOS manifest); keep in step with the
+        # workloads eng/generate-apple-ios-sysroot.cs builds the link stubs from.
+        workload: [ '26.0.11017', '26.5.10318', '27.0.10722' ]
+        experimental: [ false ]
+        # Workloads before 26.5 compile storyboards and asset catalogs through /usr/bin/xcrun,
+        # so off a Mac they can't build IBTest (the targets stop with an error saying so).
+        exclude:
+          - { host: linux, workload: '26.0.11017' }
+          - { host: windows, workload: '26.0.11017' }
+        include:
+          - { host: linux, runner: "${{ vars.IOS_LINUX_RUNNER || 'ubuntu-latest' }}" }
+          - { host: windows, runner: "${{ vars.IOS_WINDOWS_RUNNER || 'windows-latest' }}" }
+          - { host: macos, runner: "${{ vars.IOS_MACOS_RUNNER || 'macos-latest' }}" }
+          # Early warning: whatever iOS workload is newest.
+          - { host: linux, runner: "${{ vars.IOS_LINUX_RUNNER || 'ubuntu-latest' }}", workload: latest, experimental: true }
+          - { host: windows, runner: "${{ vars.IOS_WINDOWS_RUNNER || 'windows-latest' }}", workload: latest, experimental: true }
+          - { host: macos, runner: "${{ vars.IOS_MACOS_RUNNER || 'macos-latest' }}", workload: latest, experimental: true }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        env:
+          # Linux: a .NET install the iOS packs can be written into (the default is root's).
+          DOTNET_INSTALL_DIR: ${{ matrix.host == 'linux' && format('{0}/dotnet', runner.temp) || '' }}
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the tools
+        run: dotnet build Majorsilence.AppleTools.slnx -c Release
+
+      - name: Install the iOS workload ${{ matrix.workload }}
+        run: |
+          set -eu
+          if [ "${{ matrix.host }}" = linux ]; then
+            # `dotnet workload install ios` refuses Linux; apple-tools installs the packs Native AOT needs.
+            dotnet src/Majorsilence.AppleTools.Cli/bin/Release/net8.0/Majorsilence.AppleTools.Cli.dll install-workload "${{ matrix.workload }}"
+          elif [ "${{ matrix.workload }}" = latest ]; then
+            dotnet workload install ios
+          else
+            # A rollback file pins the iOS manifest; the 10.0.100 band serves every 10.0 SDK.
+            dotnet workload config --update-mode manifests
+            echo '{ "microsoft.net.sdk.ios": "${{ matrix.workload }}/10.0.100" }' > "$RUNNER_TEMP/rollback.json"
+            dotnet workload install ios --from-rollback-file "$RUNNER_TEMP/rollback.json"
+          fi
+          dotnet src/Majorsilence.AppleTools.Cli/bin/Release/net8.0/Majorsilence.AppleTools.Cli.dll doctor || true
+
+      - name: Throwaway signing identity
+        run: test/ios/make-test-signing.sh "$RUNNER_TEMP/signing"
+
+      # AppleToolsForce: use the tools even on a Mac with Xcode.
+      - name: Simulator build
+        run: dotnet build test/ios/IBTest -c Release -r iossimulator-arm64 -p:_IsPublishing=true -p:AppleToolsForce=true
+
+      - name: Signed device build
+        run: |
+          s="$RUNNER_TEMP/signing"
+          dotnet publish test/ios/IBTest -c Release -r ios-arm64 -p:AppleToolsForce=true \
+            -p:AppleToolsSignP12File="$s/dev.p12" -p:AppleToolsSignP12PasswordFile="$s/dev.p12.password" \
+            -p:AppleToolsProvisioningProfile="$s/test.mobileprovision"
+
+      - name: Collect
+        run: |
+          set -eu
+          mkdir -p out
+          tar czf out/IBTest-sim.tar.gz -C test/ios/IBTest/bin/Release/net10.0-ios/iossimulator-arm64 IBTest.app
+          cp test/ios/IBTest/bin/Release/net10.0-ios/ios-arm64/publish/IBTest.ipa out/
+          echo "${{ matrix.experimental }}" > out/experimental
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios-${{ matrix.host }}-${{ matrix.workload }}
+          path: out/
+          if-no-files-found: error
+
+  mixed:
+    name: iOS app and StuDev.AotAnywhere macOS tool in one build
+    runs-on: ${{ vars.IOS_LINUX_RUNNER || 'ubuntu-latest' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ format('{0}/dotnet', runner.temp) }}
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the tools and install the iOS workload
+        run: |
+          set -eu
+          dotnet build Majorsilence.AppleTools.slnx -c Release
+          dotnet src/Majorsilence.AppleTools.Cli/bin/Release/net8.0/Majorsilence.AppleTools.Cli.dll install-workload 27.0.10722
+
+      # One node, no node reuse: the macOS build runs in the process the iOS build changed.
+      - name: Build both in one MSBuild process
+        run: dotnet msbuild test/mixed/mixed.proj -m:1 -nr:false -v:m
+
+      - name: Collect
+        run: |
+          set -eu
+          mkdir -p out
+          cp test/mixed/MacTool/bin/Release/net10.0/osx-arm64/publish/MacTool out/
+          tar czf out/IBTest-sim.tar.gz -C test/ios/IBTest/bin/Release/net10.0-ios/iossimulator-arm64 IBTest.app
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mixed
+          path: out/
+          if-no-files-found: error
+
+  validate:
+    name: Run on a Mac
+    needs: [ build, mixed ]
+    if: ${{ !cancelled() }}
+    runs-on: ${{ vars.IOS_MACOS_RUNNER || 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: apps
+
+      - name: Boot a simulator
+        id: sim
+        run: |
+          set -eu
+          udid=$(python3 - <<'PY'
+          import json, subprocess
+          runtimes = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "runtimes", "-j"]))["runtimes"]
+          ios = [r for r in runtimes if r.get("platform") == "iOS" and r.get("isAvailable")]
+          runtime = max(ios, key=lambda r: [int(x) for x in r["version"].split(".")])
+          phone = next(d for d in runtime["supportedDeviceTypes"] if d["productFamily"] == "iPhone")
+          print(subprocess.check_output(["xcrun", "simctl", "create", "appletools-ci", phone["identifier"], runtime["identifier"]], text=True).strip())
+          PY
+          )
+          xcrun simctl boot "$udid"
+          xcrun simctl bootstatus "$udid" -b
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Check and run every build's apps
+        run: |
+          # Not -e: each build's failures are recorded and reported, and the loop checks the next.
+          set +e -u
+          fail=0
+          rows=()
+          # Every required build must be here; experimental ones may be missing.
+          for host in linux windows macos; do
+            for workload in 26.0.11017 26.5.10318 27.0.10722; do
+              [ "$workload" = 26.0.11017 ] && [ "$host" != macos ] && continue  # excluded in the build matrix
+              if [ ! -d "apps/ios-$host-$workload" ]; then
+                echo "FAIL $host / iOS $workload: no build"; rows+=("| $host | $workload | **no build** |"); fail=1
+              fi
+            done
+          done
+          for dir in apps/ios-*; do
+            name=${dir#apps/ios-}
+            experimental=$(cat "$dir/experimental" 2>/dev/null || echo false)
+            echo "::group::$name"
+            bad=0
+
+            # Simulator app: signature, then the self-tests. Windows records no Unix modes, so
+            # make the Mach-O files executable as the simulator installer expects.
+            mkdir -p "$dir/sim" && tar xzf "$dir/IBTest-sim.tar.gz" -C "$dir/sim"
+            app="$dir/sim/IBTest.app"
+            find "$app" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O && chmod +x "$1"' _ {} \;
+            codesign --verify --deep --strict "$app" || { echo "FAIL simulator signature"; bad=1; }
+            for f in Assets.car Showcase.storyboardc Controls.storyboardc Tabbed.storyboardc Gaps.storyboardc Other.storyboardc More.storyboardc; do
+              [ -e "$app/$f" ] || { echo "FAIL simulator app has no $f"; bad=1; }
+            done
+            python3 test/ios/run-sim.py "${{ steps.sim.outputs.udid }}" "$app" || bad=1
+
+            # Device .ipa: modes, profile and identity. The test identity is self-signed, so
+            # codesign reports the signature valid but not the designated requirement.
+            ipa="$dir/IBTest.ipa"
+            zipinfo "$ipa" Payload/IBTest.app/IBTest | grep -q '^-rwxr-xr-x' || { echo "FAIL .ipa executable is not 0755"; bad=1; }
+            mkdir -p "$dir/device" && ditto -x -k "$ipa" "$dir/device"
+            dev="$dir/device/Payload/IBTest.app"
+            [ -f "$dev/embedded.mobileprovision" ] || { echo "FAIL .ipa has no embedded.mobileprovision"; bad=1; }
+            # (Exit status 3 for the unmet designated requirement; the output is what's checked.)
+            verify=$(codesign --verify --deep --strict -vv "$dev" 2>&1) || true
+            echo "$verify"
+            echo "$verify" | grep -q 'valid on disk' || { echo "FAIL device signature"; bad=1; }
+            codesign -dvv "$dev" 2>&1 | grep -q 'Authority=Apple Development: AppleTools CI' || { echo "FAIL device signer"; bad=1; }
+            echo "::endgroup::"
+
+            host=${name%%-*}; workload=${name#*-}
+            result=$([ $bad = 0 ] && echo ok || echo '**failed**')
+            [ "$experimental" = true ] && result="$result (experimental)"
+            rows+=("| $host | $workload | $result |")
+            if [ $bad != 0 ] && [ "$experimental" != true ]; then fail=1; fi
+          done
+
+          # The mixed build: its iOS app runs, and its macOS tool runs on this Mac.
+          echo "::group::mixed"
+          bad=0
+          if [ -d apps/mixed ]; then
+            mkdir -p apps/mixed/sim && tar xzf apps/mixed/IBTest-sim.tar.gz -C apps/mixed/sim
+            python3 test/ios/run-sim.py "${{ steps.sim.outputs.udid }}" apps/mixed/sim/IBTest.app Showcase || bad=1
+            chmod +x apps/mixed/MacTool
+            apps/mixed/MacTool | grep -q '^MacTool on' || { echo "FAIL the macOS tool did not run"; bad=1; }
+          else
+            echo "FAIL no mixed build"; bad=1
+          fi
+          echo "::endgroup::"
+          rows+=("| mixed (Linux) | 27.0.10722 | $([ $bad = 0 ] && echo ok || echo '**failed**') |")
+          [ $bad = 0 ] || fail=1
+
+          { echo "| host | iOS workload | result |"; echo "|---|---|---|"; printf '%s\n' "${rows[@]}"; } >> "$GITHUB_STEP_SUMMARY"
+          exit $fail

@@ -172,7 +172,7 @@ public class AppleSigningTests
         // As codesign does for iOS apps (checked against its output for Avalonia's embedded
         // SkiaSharp/HarfBuzz frameworks): every file of a nested, already-signed framework is a
         // plain resource in the app's seal.
-        var app = Path.Combine(Path.GetTempPath(), "aotanywhere-nested-" + Guid.NewGuid().ToString("N"), "App.app");
+        var app = Path.Combine(Path.GetTempPath(), "appletools-nested-" + Guid.NewGuid().ToString("N"), "App.app");
         var fw = Path.Combine(app, "Frameworks", "libSkia.framework");
         Directory.CreateDirectory(Path.Combine(fw, "_CodeSignature"));
         File.WriteAllText(Path.Combine(app, "Info.plist"), "");

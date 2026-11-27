@@ -9,7 +9,7 @@ namespace Majorsilence.AppleTools.Tests;
 // outlets, actions and segues at run time. These pin the encoding rules.
 public class InterfaceBuilderTests
 {
-    static string Temp() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "aotanywhere-ib-" + Guid.NewGuid().ToString("N"))).FullName;
+    static string Temp() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "appletools-ib-" + Guid.NewGuid().ToString("N"))).FullName;
 
     const string Storyboard = """
         <?xml version="1.0" encoding="UTF-8"?>

@@ -6,7 +6,7 @@ public class AppleSdkTests
 {
     static string MakeDeveloperDir(params string[] sdks)
     {
-        string dev = Path.Combine(Path.GetTempPath(), "aotanywhere-sdk-" + Guid.NewGuid().ToString("N"));
+        string dev = Path.Combine(Path.GetTempPath(), "appletools-sdk-" + Guid.NewGuid().ToString("N"));
         foreach (var sdk in sdks)
         {
             string platform = sdk.StartsWith("iPhoneSimulator") ? "iPhoneSimulator" : "iPhoneOS";

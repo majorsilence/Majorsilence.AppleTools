@@ -7,7 +7,7 @@ namespace Majorsilence.AppleTools.Tests;
 // files), and assetutil reads every rendition. These pin the structure iOS depends on.
 public class AssetCatalogTests
 {
-    static string Temp() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "aotanywhere-ac-" + Guid.NewGuid().ToString("N"))).FullName;
+    static string Temp() => Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "appletools-ac-" + Guid.NewGuid().ToString("N"))).FullName;
 
     static byte[] SolidPng(int size, byte r, byte g, byte b, byte a = 255)
     {

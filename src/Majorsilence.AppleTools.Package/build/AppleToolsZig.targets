@@ -1,0 +1,77 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <!-- Locates the Zig toolset for the build host. Adapted from StuDev.AotAnywhere's (MIT), under
+       this package's own target and property names, so a project that uses both packages runs
+       each package's own resolver rather than whichever was imported last. -->
+
+  <Import Project="$(MSBuildThisFileDirectory)AppleToolsZigVersion.props" />
+
+  <PropertyGroup>
+    <HostRuntimeIdentifier Condition="'$(HostRuntimeIdentifier)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</HostRuntimeIdentifier>
+    <UseExternalZig Condition="'$(UseExternalZig)' == ''">false</UseExternalZig>
+  </PropertyGroup>
+
+  <!-- NuGet does not restore a PackageReference declared inside a package's
+       build/ targets (NuGet/Home#4790), so on a clean machine this reference
+       alone fetches nothing — only a restore that already imported this file
+       (i.e. any restore after the first) honors it. First-time restore is
+       served by Sdk/Sdk.props, which declares the same reference where restore
+       can see it and sets _AppleToolsZigRefViaSdk; this one remains for
+       plain-PackageReference consumers, where a second restore (or a warm
+       NuGet cache) still resolves Zig through it. -->
+  <ItemGroup>
+    <PackageReference Include="Vezel.Zig.Toolsets.$(HostRuntimeIdentifier)"
+      Version="$(AppleToolsZigVersion)"
+      PrivateAssets="all"
+      IsImplicitlyDefined="true"
+      GeneratePathProperty="true"
+      Condition="'$(UseExternalZig)' == 'false' and '$(_AppleToolsZigRefViaSdk)' != 'true' and '@(PackageReference->WithMetadataValue('Identity', 'Vezel.Zig.Toolsets.$(HostRuntimeIdentifier)'))' == ''" />
+  </ItemGroup>
+
+  <Target Name="_AppleToolsSetPathToZig"
+          Condition="'$(_AppleToolsActive)' == 'true'"
+          BeforeTargets="SetupOSSpecificProps">
+
+    <PropertyGroup Condition="$(HostRuntimeIdentifier.StartsWith('win-'))">
+      <_AppleToolsZigPath Condition="$(HostRuntimeIdentifier.EndsWith('-x86'))">$(PkgVezel_Zig_Toolsets_win-x86)/tools</_AppleToolsZigPath>
+      <_AppleToolsZigPath Condition="$(HostRuntimeIdentifier.EndsWith('-x64'))">$(PkgVezel_Zig_Toolsets_win-x64)/tools</_AppleToolsZigPath>
+      <_AppleToolsZigPath Condition="$(HostRuntimeIdentifier.EndsWith('-arm64'))">$(PkgVezel_Zig_Toolsets_win-arm64)/tools</_AppleToolsZigPath>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="$(HostRuntimeIdentifier.StartsWith('osx-'))">
+      <_AppleToolsZigPath Condition="$(HostRuntimeIdentifier.EndsWith('-x64'))">$(PkgVezel_Zig_Toolsets_osx-x64)/tools</_AppleToolsZigPath>
+      <_AppleToolsZigPath Condition="$(HostRuntimeIdentifier.EndsWith('-arm64'))">$(PkgVezel_Zig_Toolsets_osx-arm64)/tools</_AppleToolsZigPath>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="$(HostRuntimeIdentifier.StartsWith('linux-'))">
+      <_AppleToolsZigPath Condition="$(HostRuntimeIdentifier.EndsWith('-x64'))">$(PkgVezel_Zig_Toolsets_linux-x64)/tools</_AppleToolsZigPath>
+      <_AppleToolsZigPath Condition="$(HostRuntimeIdentifier.EndsWith('-arm64'))">$(PkgVezel_Zig_Toolsets_linux-arm64)/tools</_AppleToolsZigPath>
+    </PropertyGroup>
+
+    <!-- The Pkg* property is only generated when the toolset reference was
+         part of this project's restore. When it wasn't (plain-PackageReference
+         consumption; or a host RID the blocks above don't map, like
+         linux-musl-x64), fall back to the toolset already sitting in the
+         NuGet cache — restored by any earlier project or an earlier run. -->
+    <PropertyGroup Condition="'$(UseExternalZig)' == 'false' and !Exists('$(_AppleToolsZigPath)') and '$(NuGetPackageRoot)' != ''">
+      <_AppleToolsZigCacheDir>$([MSBuild]::NormalizeDirectory('$(NuGetPackageRoot)', 'vezel.zig.toolsets.$(HostRuntimeIdentifier.ToLowerInvariant())', '$(AppleToolsZigVersion)', 'tools'))</_AppleToolsZigCacheDir>
+      <_AppleToolsZigPath Condition="Exists('$(_AppleToolsZigCacheDir)')">$(_AppleToolsZigCacheDir)</_AppleToolsZigPath>
+    </PropertyGroup>
+
+    <!-- Without this the link fails much later with a bare "zig is not on the
+         PATH". -->
+    <Error Condition="'$(UseExternalZig)' == 'false' and !Exists('$(_AppleToolsZigPath)')"
+           Text="apple-tools: the Zig toolset ('Vezel.Zig.Toolsets.$(HostRuntimeIdentifier)' $(AppleToolsZigVersion)) was not restored. NuGet cannot restore package references declared inside a package's build targets, so a plain PackageReference to Majorsilence.AppleTools does not fetch Zig on a clean machine. Reference it as an MSBuild SDK instead, which restores Zig automatically: &lt;Sdk Name=&quot;Majorsilence.AppleTools&quot; Version=&quot;&lt;package version&gt;&quot; /&gt;. Or add &lt;PackageReference Include=&quot;Vezel.Zig.Toolsets.$(HostRuntimeIdentifier)&quot; Version=&quot;$(AppleToolsZigVersion)&quot; PrivateAssets=&quot;all&quot; GeneratePathProperty=&quot;true&quot; /&gt; alongside it, or set UseExternalZig=true with zig on your PATH." />
+
+    <!-- The zig executable: an absolute path into the restored toolset, or bare
+         `zig` on PATH when zig is external or the toolset path could not be
+         resolved. The tools get it as APPLETOOLS_ZIG. -->
+    <PropertyGroup>
+      <_AppleToolsZigExe>zig</_AppleToolsZigExe>
+      <_AppleToolsZigExe Condition="'$(UseExternalZig)' == 'false' and Exists('$(_AppleToolsZigPath)')">$(_AppleToolsZigPath)/zig</_AppleToolsZigExe>
+      <_AppleToolsZigExe Condition="'$(UseExternalZig)' == 'false' and Exists('$(_AppleToolsZigPath)') and $([MSBuild]::IsOSPlatform('Windows'))">$(_AppleToolsZigPath)/zig.exe</_AppleToolsZigExe>
+    </PropertyGroup>
+
+  </Target>
+
+</Project>

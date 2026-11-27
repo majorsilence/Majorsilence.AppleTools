@@ -15,7 +15,7 @@ namespace Majorsilence.AppleTools.Tests
 
         static string Generate(out string dir)
         {
-            dir = Path.Combine(Path.GetTempPath(), "aotanywhere-objcshims-" + Guid.NewGuid().ToString("N"));
+            dir = Path.Combine(Path.GetTempPath(), "appletools-objcshims-" + Guid.NewGuid().ToString("N"));
             ObjCShims.Generate([typeof(Foundation.NSObject).Assembly.Location], dir);
             return File.ReadAllText(Path.Combine(dir, ObjCShims.DeclarationsFile));
         }
@@ -128,7 +128,7 @@ namespace Majorsilence.AppleTools.Tests
         [Test]
         public async Task FrameworkImportsFollowQuotedIncludes()
         {
-            var dir = Path.Combine(Path.GetTempPath(), "aotanywhere-objcimports-" + Guid.NewGuid().ToString("N"));
+            var dir = Path.Combine(Path.GetTempPath(), "appletools-objcimports-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "registrar.mm"), "#include <stdarg.h>\n#import \"registrar.h\"\n");
             File.WriteAllText(Path.Combine(dir, "registrar.h"), "#include <objc/runtime.h>\n#import <UIKit/UIKit.h>\n  #import <CoreImage/CIFilterBuiltins.h>\n#import <xamarin/xamarin.h>\n");
@@ -144,12 +144,12 @@ namespace Majorsilence.AppleTools.Tests
             const string sdk = "/X/iPhoneSimulator.sdk";
             var inv = ClangToZig.Translate("clang",
                 ["-miphonesimulator-version-min=15.0", "-arch", "arm64", "-isysroot", sdk, "-std=c++14", "-c", "registrar.mm", "-o", "registrar.o"],
-                new HeaderShims("/obj/aotanywhere-objc", "/zig/lib/libc/include/any-darwin-any"));
+                new HeaderShims("/obj/appletools-objc", "/zig/lib/libc/include/any-darwin-any"));
 
             await Assert.That(inv.Driver).IsEqualTo("c++");
             await Assert.That(inv.Args).Contains("-nostdinc++");
             await Assert.That(inv.Args).Contains("/zig/lib/libc/include/any-darwin-any");
-            await Assert.That(inv.Args).Contains("/obj/aotanywhere-objc");
+            await Assert.That(inv.Args).Contains("/obj/appletools-objc");
             await Assert.That(inv.Args.Any(a => a.Contains(sdk))).IsFalse();
         }
     }

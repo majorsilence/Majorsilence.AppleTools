@@ -40,17 +40,17 @@ public sealed class Provisioning
         }
         catch (CryptographicException e)
         {
-            throw new AppleToolException($"AotAnywhere: not a provisioning profile (no CMS envelope): {e.Message}");
+            throw new AppleToolException($"apple-tools: not a provisioning profile (no CMS envelope): {e.Message}");
         }
 
         var plist = Plist.ReadDictionary(content);
         string S(string key) => plist.TryGetValue(key, out var v) && v is string s ? s
-            : throw new AppleToolException($"AotAnywhere: the provisioning profile has no {key}.");
+            : throw new AppleToolException($"apple-tools: the provisioning profile has no {key}.");
         List<object> L(string key) => plist.TryGetValue(key, out var v) && v is List<object> l ? l : [];
 
         var entitlements = plist.TryGetValue("Entitlements", out var ent) && ent is Dictionary<string, object> d ? d : [];
         string prefix = L("ApplicationIdentifierPrefix").OfType<string>().FirstOrDefault()
-            ?? throw new AppleToolException("AotAnywhere: the provisioning profile has no ApplicationIdentifierPrefix.");
+            ?? throw new AppleToolException("apple-tools: the provisioning profile has no ApplicationIdentifierPrefix.");
 
         string type;
         if (plist.ContainsKey("ProvisionedDevices"))
@@ -87,17 +87,17 @@ public sealed class Provisioning
     public string? CheckSigning(SigningIdentity identity, string identitySource, string? bundleId, DateTime utcNow)
     {
         if (identity.Certificate.NotAfter.ToUniversalTime() < utcNow)
-            throw new AppleToolException($"AotAnywhere: the signing certificate '{identity.CommonName}' expired on {identity.Certificate.NotAfter:yyyy-MM-dd}.");
+            throw new AppleToolException($"apple-tools: the signing certificate '{identity.CommonName}' expired on {identity.Certificate.NotAfter:yyyy-MM-dd}.");
         if (Expiration < utcNow)
-            throw new AppleToolException($"AotAnywhere: the provisioning profile '{Name}' expired on {Expiration:yyyy-MM-dd}.");
+            throw new AppleToolException($"apple-tools: the provisioning profile '{Name}' expired on {Expiration:yyyy-MM-dd}.");
         if (Platforms.Count > 0 && !Platforms.Contains("iOS"))
-            throw new AppleToolException($"AotAnywhere: the provisioning profile '{Name}' is for {string.Join(", ", Platforms)}, not iOS.");
+            throw new AppleToolException($"apple-tools: the provisioning profile '{Name}' is for {string.Join(", ", Platforms)}, not iOS.");
         if (!Allows(identity.Certificate))
-            throw new AppleToolException($"AotAnywhere: the provisioning profile '{Name}' does not include the certificate '{identity.CommonName}' from {identitySource}. Download a profile that lists it, or export the matching certificate.");
+            throw new AppleToolException($"apple-tools: the provisioning profile '{Name}' does not include the certificate '{identity.CommonName}' from {identitySource}. Download a profile that lists it, or export the matching certificate.");
         if (bundleId is null)
             return null;
         return AppIdFor(bundleId)
-            ?? throw new AppleToolException($"AotAnywhere: the provisioning profile '{Name}' (app ID {ApplicationIdentifier}) does not cover the bundle identifier '{bundleId}'.");
+            ?? throw new AppleToolException($"apple-tools: the provisioning profile '{Name}' (app ID {ApplicationIdentifier}) does not cover the bundle identifier '{bundleId}'.");
     }
 
     /// <summary>

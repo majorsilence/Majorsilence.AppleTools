@@ -100,7 +100,7 @@ public static class Doctor
     }
 
     /// <summary>
-    /// zig, from --zig, AOTANYWHERE_ZIG, PATH, or the toolset package NuGet restores for builds
+    /// zig, from --zig, APPLETOOLS_ZIG, PATH, or the toolset package NuGet restores for builds
     /// (Vezel.Zig.Toolsets.&lt;rid&gt;). A missing zig is only a warning: builds restore their own.
     /// </summary>
     public static Finding CheckZig(string? explicitZig)
@@ -109,8 +109,8 @@ public static class Doctor
         var candidates = new List<(string Path, string Source)>();
         if (explicitZig is { Length: > 0 })
             candidates.Add((explicitZig, "--zig"));
-        if (Environment.GetEnvironmentVariable("AOTANYWHERE_ZIG") is { Length: > 0 } env)
-            candidates.Add((env, "AOTANYWHERE_ZIG"));
+        if (Environment.GetEnvironmentVariable("APPLETOOLS_ZIG") is { Length: > 0 } env)
+            candidates.Add((env, "APPLETOOLS_ZIG"));
         if (FindOnPath(exe) is string onPath)
             candidates.Add((onPath, "PATH"));
         string nuget = Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } n ? n
@@ -229,7 +229,7 @@ public static class Doctor
         return null;
     }
 
-    static string Clean(string message) => message.StartsWith("AotAnywhere: ", StringComparison.Ordinal) ? message["AotAnywhere: ".Length..] : message;
+    static string Clean(string message) => message.StartsWith("apple-tools: ", StringComparison.Ordinal) ? message["apple-tools: ".Length..] : message;
 
     public static string Format(IEnumerable<Finding> findings) =>
         string.Join(Environment.NewLine, findings.Select(f => $"{Tag(f.Status)} {f.Area}: {f.Message}"));

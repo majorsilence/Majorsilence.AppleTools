@@ -1,16 +1,15 @@
 <Project>
 
-  <!-- Where the package's contents are, for the MSBuild targets that drive the tools (they live
-       with the consumer, e.g. StuDev.AotAnywhere.Apple). Imported for direct and transitive
-       references alike (build/ and buildTransitive/ carry the same file). -->
+  <!-- Where the package's contents are. Each can be set in the project (or on the command line)
+       to use a local build of github.com/majorsilence/Majorsilence.AppleTools instead:
+         AppleToolsDir          - `dotnet publish src/Majorsilence.AppleTools` output (Majorsilence.AppleTools.dll)
+         AppleToolsLauncherDir  - src/launcher/, the C sources compiled with zig on the build host
+         AppleToolsSysroot      - src/sysroot, the iOS linker stubs (no trailing separator) -->
   <PropertyGroup>
-    <MajorsilenceAppleToolsRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</MajorsilenceAppleToolsRoot>
-    <!-- Majorsilence.AppleTools.dll, run as `dotnet Majorsilence.AppleTools.dll <tool> [args...]`. -->
-    <MajorsilenceAppleToolsDir>$(MajorsilenceAppleToolsRoot)tools/</MajorsilenceAppleToolsDir>
-    <!-- C sources to compile with zig on the build host: aotanywhere-tool.c, libc-shim.c, darwin-shim.c. -->
-    <MajorsilenceAppleToolsLauncherDir>$(MajorsilenceAppleToolsRoot)tools/launcher/</MajorsilenceAppleToolsLauncherDir>
-    <!-- The iOS linker stubs (.tbd), without a trailing separator. -->
-    <MajorsilenceAppleToolsSysroot>$(MajorsilenceAppleToolsRoot)sysroot</MajorsilenceAppleToolsSysroot>
+    <_AppleToolsPackageRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</_AppleToolsPackageRoot>
+    <AppleToolsDir Condition="'$(AppleToolsDir)' == ''">$(_AppleToolsPackageRoot)tools/</AppleToolsDir>
+    <AppleToolsLauncherDir Condition="'$(AppleToolsLauncherDir)' == ''">$(_AppleToolsPackageRoot)tools/launcher/</AppleToolsLauncherDir>
+    <AppleToolsSysroot Condition="'$(AppleToolsSysroot)' == ''">$(_AppleToolsPackageRoot)sysroot</AppleToolsSysroot>
   </PropertyGroup>
 
 </Project>

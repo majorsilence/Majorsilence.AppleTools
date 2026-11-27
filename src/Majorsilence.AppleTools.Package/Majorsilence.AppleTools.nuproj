@@ -1,9 +1,12 @@
 <Project Sdk="Microsoft.Build.NoTargets">
 
-  <!-- The tools-only package: the Xcode stand-in, the C sources compiled on the build host and
-       the iOS linker stubs. It carries no build logic of its own; the MSBuild targets that put
-       the tools on PATH live with the consumer and find the contents through the properties in
-       build/Majorsilence.AppleTools.props. -->
+  <!-- The build package, used as an MSBuild SDK (<Sdk Name="Majorsilence.AppleTools" Version="..." />):
+       the targets that put the Xcode stand-ins in front of the iOS workload (build/), the
+       stand-in tool itself (tools/), the C sources compiled with zig on the build host
+       (tools/launcher/) and the iOS linker stubs (sysroot/). -->
+
+  <!-- The zig version pin, baked into Sdk/Sdk.props at pack time. -->
+  <Import Project="build/AppleToolsZigVersion.props" />
 
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
@@ -13,7 +16,7 @@
     <Authors>Peter Gill</Authors>
     <Company>Majorsilence</Company>
     <Copyright>Copyright (C) 2026 Peter Gill</Copyright>
-    <Description>Open-source C# stand-ins for the Xcode command-line tools the .NET iOS workload calls (xcrun, clang through zig, codesign, ibtool, actool, ditto, ...), with iOS linker stubs made without the Apple SDK. For local development builds on Linux, Windows and macOS, not App Store distribution.</Description>
+    <Description>Build .NET iOS apps (net*-ios, Native AOT) on Linux, Windows and macOS without Xcode. An MSBuild SDK that replaces the Xcode tools the iOS workload calls (xcrun, clang through zig, codesign, ibtool, actool, ditto, ...) with open-source C# implementations, and links against stubs made without the Apple SDK. For local development builds, not App Store distribution.</Description>
     <PackageProjectUrl>https://github.com/majorsilence/Majorsilence.AppleTools</PackageProjectUrl>
     <RepositoryUrl>https://github.com/majorsilence/Majorsilence.AppleTools</RepositoryUrl>
     <PackageLicenseExpression>MIT OR Apache-2.0 OR BSD-3-Clause</PackageLicenseExpression>
@@ -21,14 +24,17 @@
     <PackageTags>ios;xcode;codesign;ibtool;actool;nativeaot;cross-compile</PackageTags>
     <PackageOutputPath Condition="'$(PackageOutputPath)' == ''">$(MSBuildThisFileDirectory)../../artifacts/</PackageOutputPath>
 
-    <!-- The tool's own package references are published into tools/; nothing to express here. -->
+    <!-- The tool's own package references are published into tools/, and zig comes in through
+         Sdk/Sdk.props; nothing to express as a dependency. -->
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
-    <!-- Assemblies outside lib/ are the point of this package. -->
-    <NoWarn>$(NoWarn);NU5100</NoWarn>
+    <!-- Assemblies outside lib/ are the point of this package; the targets need no build/<id>.props
+         pairing beyond what is packed. -->
+    <NoWarn>$(NoWarn);NU5100;NU5129</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="build/Majorsilence.AppleTools.props" Pack="true" PackagePath="build;buildTransitive" />
+    <None Include="build/Majorsilence.AppleTools.props;build/Majorsilence.AppleTools.targets;build/Majorsilence.AppleTools.Windows.targets;build/AppleToolsZig.targets;build/AppleToolsZigVersion.props" Pack="true" PackagePath="build" />
+    <None Include="Sdk/Sdk.targets" Pack="true" PackagePath="Sdk" />
     <!-- Compiled with zig on first use by the consumer's targets. -->
     <None Include="../launcher/*.c" Pack="true" PackagePath="tools/launcher" />
     <!-- The iOS linker stubs (eng/generate-apple-ios-sysroot.cs). NuGet keeps a wildcard
@@ -36,6 +42,38 @@
     <None Include="../sysroot/**/*.tbd;../sysroot/SDKSettings.json" Pack="true" PackagePath="sysroot/" />
     <None Include="../../README.md;../../LICENSE;../../LICENSE-MIT;../../LICENSE-APACHE;../../LICENSE-BSD;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+
+  <!-- Sdk/Sdk.props with the package and zig versions filled in. -->
+  <UsingTask TaskName="ReplaceInFile"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Source ParameterType="System.String" Required="true" />
+      <Destination ParameterType="System.String" Required="true" />
+      <Find ParameterType="System.String" Required="true" />
+      <ReplaceWith ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+          Directory.CreateDirectory(Path.GetDirectoryName(Destination));
+          File.WriteAllText(Destination, File.ReadAllText(Source).Replace(Find, ReplaceWith));
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="BakeSdkProps" BeforeTargets="_GetPackageFiles">
+    <PropertyGroup>
+      <_BakedSdkProps>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'Sdk.props'))</_BakedSdkProps>
+    </PropertyGroup>
+    <ReplaceInFile Source="$(MSBuildProjectDirectory)/Sdk/Sdk.props" Destination="$(_BakedSdkProps)" Find="__APPLETOOLS_PACKAGE_VERSION__" ReplaceWith="$(Version)" />
+    <ReplaceInFile Source="$(_BakedSdkProps)" Destination="$(_BakedSdkProps)" Find="__APPLETOOLS_ZIG_VERSION__" ReplaceWith="$(AppleToolsZigVersion)" />
+    <ItemGroup>
+      <None Include="$(_BakedSdkProps)" Pack="true" PackagePath="Sdk" />
+    </ItemGroup>
+  </Target>
 
   <!-- Publish the tool (framework-dependent, portable: one copy runs on every build host through
        the SDK's dotnet) and pack it into tools/. A separate `dotnet publish` process, so its

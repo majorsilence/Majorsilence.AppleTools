@@ -19,11 +19,11 @@ public static class SigningRequests
     public static (string KeyPem, string CsrPem) Create(string commonName, string email, string? country, string? keyPassword)
     {
         if (string.IsNullOrWhiteSpace(commonName))
-            throw new AppleToolException("AotAnywhere: signing-request needs a name (--name).");
+            throw new AppleToolException("apple-tools: signing-request needs a name (--name).");
         if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
-            throw new AppleToolException("AotAnywhere: signing-request needs the e-mail address of your Apple Developer account (--email).");
+            throw new AppleToolException("apple-tools: signing-request needs the e-mail address of your Apple Developer account (--email).");
         if (country is not null && (country.Length != 2 || !country.All(char.IsAsciiLetter)))
-            throw new AppleToolException($"AotAnywhere: --country must be a two-letter country code, not '{country}'.");
+            throw new AppleToolException($"apple-tools: --country must be a two-letter country code, not '{country}'.");
 
         var subject = new X500DistinguishedNameBuilder();
         subject.AddEmailAddress(email);
@@ -53,7 +53,7 @@ public static class SigningRequests
             if (keyPem.Contains("ENCRYPTED PRIVATE KEY", StringComparison.Ordinal))
             {
                 if (keyPassword is not { Length: > 0 })
-                    throw new AppleToolException("AotAnywhere: the private key is encrypted; pass its password with --key-password-file.");
+                    throw new AppleToolException("apple-tools: the private key is encrypted; pass its password with --key-password-file.");
                 key.ImportFromEncryptedPem(keyPem, keyPassword);
             }
             else
@@ -63,21 +63,21 @@ public static class SigningRequests
         }
         catch (Exception e) when (e is CryptographicException or ArgumentException)
         {
-            throw new AppleToolException($"AotAnywhere: could not read the private key: {e.Message}");
+            throw new AppleToolException($"apple-tools: could not read the private key: {e.Message}");
         }
 
         using var cert = LoadCertificate(certificate, "certificate");
         using var certKey = cert.GetRSAPublicKey()
-            ?? throw new AppleToolException("AotAnywhere: the certificate does not have an RSA key; Apple signing certificates do.");
+            ?? throw new AppleToolException("apple-tools: the certificate does not have an RSA key; Apple signing certificates do.");
         if (!certKey.ExportSubjectPublicKeyInfo().AsSpan().SequenceEqual(key.ExportSubjectPublicKeyInfo()))
-            throw new AppleToolException($"AotAnywhere: the certificate '{cert.GetNameInfo(X509NameType.SimpleName, false)}' was not issued for this private key. Use the key the certificate signing request was made with.");
+            throw new AppleToolException($"apple-tools: the certificate '{cert.GetNameInfo(X509NameType.SimpleName, false)}' was not issued for this private key. Use the key the certificate signing request was made with.");
 
         using var withKey = cert.CopyWithPrivateKey(key);
         var collection = new X509Certificate2Collection(withKey);
         foreach (var c in chain)
             collection.Add(LoadCertificate(c, "chain certificate"));
         return collection.Export(X509ContentType.Pkcs12, p12Password)
-            ?? throw new AppleToolException("AotAnywhere: could not write the .p12.");
+            ?? throw new AppleToolException("apple-tools: could not write the .p12.");
     }
 
     static X509Certificate2 LoadCertificate(byte[] data, string what)
@@ -91,7 +91,7 @@ public static class SigningRequests
         }
         catch (CryptographicException e)
         {
-            throw new AppleToolException($"AotAnywhere: could not read the {what}: {e.Message}");
+            throw new AppleToolException($"apple-tools: could not read the {what}: {e.Message}");
         }
     }
 
@@ -102,7 +102,7 @@ public static class SigningRequests
     public static void WritePrivateFile(string path, byte[] contents)
     {
         if (File.Exists(path))
-            throw new AppleToolException($"AotAnywhere: '{path}' already exists; not overwriting it.");
+            throw new AppleToolException($"apple-tools: '{path}' already exists; not overwriting it.");
         var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
         if (!OperatingSystem.IsWindows())
             options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;

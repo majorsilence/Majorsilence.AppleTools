@@ -42,6 +42,10 @@ jobs:
         with:
           version: ${{ env.ZIG_VERSION }}
 
+      - name: Zig pin matches
+        if: runner.os == 'Linux'
+        run: eng/check-zig-version.sh
+
       - name: Build
         run: dotnet build Majorsilence.AppleTools.slnx -c Release
 
@@ -55,9 +59,9 @@ jobs:
         shell: bash
         run: |
           mkdir -p obj/launcher
-          zig cc -target x86_64-windows-gnu -O2 -s -mcpu=baseline src/launcher/aotanywhere-tool.c -o obj/launcher/aotanywhere-tool.exe
+          zig cc -target x86_64-windows-gnu -O2 -s -mcpu=baseline src/launcher/appletools-tool.c -o obj/launcher/appletools-tool.exe
           zig cc -target x86_64-windows-gnu -O2 -s -mcpu=baseline -shared src/launcher/libc-shim.c -lole32 -o obj/launcher/libc.dll
-          zig cc -target x86_64-linux-gnu -O2 -s -mcpu=baseline -shared -fPIC src/launcher/darwin-shim.c -o obj/launcher/libaotanywhere-darwin.so
+          zig cc -target x86_64-linux-gnu -O2 -s -mcpu=baseline -shared -fPIC src/launcher/darwin-shim.c -o obj/launcher/libappletools-darwin.so
 
   # The checked-in linker stubs must be what the generator produces from its pinned inputs.
   sysroot:

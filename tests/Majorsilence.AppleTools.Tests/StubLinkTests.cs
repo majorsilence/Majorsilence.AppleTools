@@ -13,8 +13,8 @@ public class StubLinkTests
 
     sealed class Sysroot
     {
-        public readonly string Root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "aotanywhere-sysroot-" + Guid.NewGuid().ToString("N"))).FullName;
-        public readonly string LinkRoot = Path.Combine(Path.GetTempPath(), "aotanywhere-link-" + Guid.NewGuid().ToString("N"));
+        public readonly string Root = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "appletools-sysroot-" + Guid.NewGuid().ToString("N"))).FullName;
+        public readonly string LinkRoot = Path.Combine(Path.GetTempPath(), "appletools-link-" + Guid.NewGuid().ToString("N"));
 
         public void Lib(string name, string installName, string[] own, string[]? reexported = null, string? currentVersion = null)
         {

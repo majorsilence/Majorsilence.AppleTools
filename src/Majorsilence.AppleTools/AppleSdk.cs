@@ -16,7 +16,7 @@ public static class AppleSdk
             return "iPhoneSimulator";
         if (s.StartsWith("iphoneos", StringComparison.Ordinal))
             return "iPhoneOS";
-        throw new AppleToolException($"AotAnywhere: SDK '{sdkName}' is not available off-Mac (only iphoneos and iphonesimulator are).");
+        throw new AppleToolException($"apple-tools: SDK '{sdkName}' is not available off-Mac (only iphoneos and iphonesimulator are).");
     }
 
     public static string PlatformPath(string developerDir, string sdkName) =>
@@ -28,7 +28,7 @@ public static class AppleSdk
         string platform = PlatformName(sdkName);
         string sdks = Path.Combine(PlatformPath(developerDir, sdkName), "Developer", "SDKs");
         if (!Directory.Exists(sdks))
-            throw new AppleToolException($"AotAnywhere: no {platform} SDKs found under '{sdks}'. Set AotAnywhereXcodeDir to an Xcode folder, or leave it unset to build without one.");
+            throw new AppleToolException($"apple-tools: no {platform} SDKs found under '{sdks}'. Set AppleToolsXcodeDir to an Xcode folder, or leave it unset to build without one.");
 
         string requested = sdkName.Substring(platform.Length);
         var candidates = Directory.GetDirectories(sdks, platform + "*.sdk")
@@ -40,7 +40,7 @@ public static class AppleSdk
             candidates = candidates.Where(c => c.Version == ParseVersion(requested)).ToList();
 
         if (candidates.Count == 0)
-            throw new AppleToolException($"AotAnywhere: SDK '{sdkName}' was not found under '{sdks}'.");
+            throw new AppleToolException($"apple-tools: SDK '{sdkName}' was not found under '{sdks}'.");
         return candidates.OrderByDescending(c => c.Version).First().Path;
     }
 

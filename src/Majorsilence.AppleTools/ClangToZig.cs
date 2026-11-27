@@ -31,7 +31,7 @@ public sealed record SectionInput(string Segment, string Section, string File);
 public sealed record HeaderShims(string ShimDir, string DarwinLibcInclude);
 
 /// <summary>
-/// Link against AotAnywhere's own .tbd stubs (src/sysroot) instead of the SDK's. Search
+/// Link against the package's own .tbd stubs (src/sysroot) instead of the SDK's. Search
 /// paths the workload passes into <paramref name="XcodeDir"/> (the SDK, the toolchain's Swift
 /// libraries) are dropped, so nothing of Xcode's is read even when it exists.
 /// </summary>
@@ -60,7 +60,7 @@ public static class ClangToZig
     public static ZigInvocation Translate(string tool, IReadOnlyList<string> args, HeaderShims? shims = null, LinkStubs? stubs = null)
     {
         if (tool is not ("clang" or "clang++"))
-            throw new AppleToolException($"AotAnywhere: unexpected compiler driver '{tool}'.");
+            throw new AppleToolException($"apple-tools: unexpected compiler driver '{tool}'.");
 
         string? sdk = null, arch = null, minOS = null;
         bool simulator = false, compile = false, cxxSource = false, hasLibCxx = false;
@@ -121,11 +121,11 @@ public static class ClangToZig
         }
 
         if (sdk is null)
-            throw new AppleToolException("AotAnywhere: the clang command line has no -isysroot, so the iOS SDK is unknown.");
+            throw new AppleToolException("apple-tools: the clang command line has no -isysroot, so the iOS SDK is unknown.");
         if (arch is null)
-            throw new AppleToolException("AotAnywhere: the clang command line has no -arch.");
+            throw new AppleToolException("apple-tools: the clang command line has no -arch.");
         if (minOS is null)
-            throw new AppleToolException("AotAnywhere: the clang command line has no -m<platform>-version-min=, so the deployment target is unknown.");
+            throw new AppleToolException("apple-tools: the clang command line has no -m<platform>-version-min=, so the deployment target is unknown.");
 
         var zigArgs = new List<string>
         {
@@ -330,7 +330,7 @@ public static class ClangToZig
     static string XlinkerValue(IReadOnlyList<string> args, ref int i)
     {
         if (i + 2 >= args.Count || args[i + 1] != "-Xlinker")
-            throw new AppleToolException("AotAnywhere: incomplete '-Xlinker -sectcreate' arguments.");
+            throw new AppleToolException("apple-tools: incomplete '-Xlinker -sectcreate' arguments.");
         i += 2;
         return args[i];
     }
@@ -347,7 +347,7 @@ public static class ClangToZig
             return false;
         platform = arg.Substring(2, idx - 2);
         if (platform is not ("iphoneos" or "ios" or "iphonesimulator" or "ios-simulator"))
-            throw new AppleToolException($"AotAnywhere: unsupported deployment target flag '{arg}' (only iOS is supported).");
+            throw new AppleToolException($"apple-tools: unsupported deployment target flag '{arg}' (only iOS is supported).");
         version = arg.Substring(idx + suffix.Length);
         return true;
     }
@@ -356,13 +356,13 @@ public static class ClangToZig
     {
         "arm64" => "aarch64",
         "x86_64" => "x86_64",
-        _ => throw new AppleToolException($"AotAnywhere: unsupported -arch '{arch}'."),
+        _ => throw new AppleToolException($"apple-tools: unsupported -arch '{arch}'."),
     };
 
     static string Next(IReadOnlyList<string> args, ref int i, string flag)
     {
         if (i + 1 >= args.Count)
-            throw new AppleToolException($"AotAnywhere: '{flag}' is missing its value.");
+            throw new AppleToolException($"apple-tools: '{flag}' is missing its value.");
         return args[++i];
     }
 }

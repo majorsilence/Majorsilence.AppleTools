@@ -1,0 +1,14 @@
+<Project>
+  <!-- Builds an iOS app (this repository's targets) and then a macOS tool (upstream
+       StuDev.AotAnywhere) in one MSBuild process, in that order, so anything the iOS build sets
+       process-wide (PATH, environment variables) is still there when the macOS build runs.
+       Run with -m:1 (one node):
+         dotnet msbuild test/mixed/mixed.proj -m:1 -restore -->
+  <Target Name="Build">
+    <MSBuild Projects="../ios/IBTest/IBTest.csproj" Targets="Restore" Properties="RuntimeIdentifier=iossimulator-arm64;Configuration=Release;_IsPublishing=true;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="../ios/IBTest/IBTest.csproj" Targets="Build" Properties="RuntimeIdentifier=iossimulator-arm64;Configuration=Release;_IsPublishing=true;AppleToolsForce=$(AppleToolsForce)" />
+    <!-- _IsPublishing, as `dotnet publish` sets it: Native AOT publishes are self-contained. -->
+    <MSBuild Projects="MacTool/MacTool.csproj" Targets="Restore" Properties="Configuration=Release;_IsPublishing=true;MSBuildRestoreSessionId=$([System.Guid]::NewGuid())" />
+    <MSBuild Projects="MacTool/MacTool.csproj" Targets="Publish" Properties="Configuration=Release;_IsPublishing=true" />
+  </Target>
+</Project>

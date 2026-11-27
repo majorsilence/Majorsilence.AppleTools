@@ -1,0 +1,441 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <!-- Builds net*-ios apps without a Mac / without Xcode installed, for local development
+       (not App Store distribution).
+
+       The workload launches every Xcode tool as a bare `xcrun <tool> ...` (or
+       `clang`, `codesign`, ...) resolved from PATH. This package puts a
+       directory of generated wrappers first on PATH - one per tool name, each
+       running Majorsilence.AppleTools.dll with its own name. By default the workload
+       is pointed at a generated stand-in Xcode (version plists only); the
+       generated native code compiles against Objective-C declarations generated
+       from the bindings (AppleToolsGeneratedHeaders) and links against the
+       package's own linker stubs (AppleToolsLinkStubs). No Apple file is
+       needed. The workload keeps all of its own logic; translation happens at
+       the tool boundary (clang -> zig cc, C# Mach-O tools).
+
+       Active for iOS targets on non-macOS hosts, and on macOS when
+       AppleToolsForce=true (to test the off-Mac path on a Mac). -->
+
+  <!-- Zig for the build host, under this package's own names (it never shadows
+       StuDev.AotAnywhere's SetPathToZig when a project uses both). -->
+  <Import Project="$(MSBuildThisFileDirectory)AppleToolsZig.targets" />
+
+  <PropertyGroup>
+    <_AppleToolsActive>false</_AppleToolsActive>
+    <_AppleToolsActive Condition="'$(TargetPlatformIdentifier)' == 'iOS' and (!$([MSBuild]::IsOSPlatform('OSX')) or '$(AppleToolsForce)' == 'true')">true</_AppleToolsActive>
+
+    <!-- The Xcode the workload is pointed at:
+         - AppleToolsXcodeDir, if set (an installed Xcode.app, on a Mac);
+         - else (the default) a synthetic one generated into obj/: version plists only, from the
+           workload's own RecommendedXcodeVersion and SDK version. A synthetic Xcode has no SDK
+           headers or libraries, so generated headers and the package's linker stubs are used. -->
+    <_AppleToolsSyntheticXcode Condition="'$(AppleToolsXcodeDir)' == ''">true</_AppleToolsSyntheticXcode>
+    <AppleToolsXcodeDir Condition="'$(_AppleToolsSyntheticXcode)' == 'true'">$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'appletools-xcode', 'Xcode.app').TrimEnd('/').TrimEnd('\'))</AppleToolsXcodeDir>
+    <_AppleToolsSyntheticSdkVersion>$(_XamarinTargetPlatformVersionExecutable)</_AppleToolsSyntheticSdkVersion>
+    <!-- The Xcode the workload expects: public from Microsoft.iOS.Sdk 27.0, private before. -->
+    <_AppleToolsXcodeVersion>$(RecommendedXcodeVersion)</_AppleToolsXcodeVersion>
+    <_AppleToolsXcodeVersion Condition="'$(_AppleToolsXcodeVersion)' == ''">$(_RecommendedXcodeVersion)</_AppleToolsXcodeVersion>
+    <_AppleToolsSyntheticSdkVersion Condition="'$(_AppleToolsSyntheticSdkVersion)' == ''">$(_AppleToolsXcodeVersion)</_AppleToolsSyntheticSdkVersion>
+    <AppleToolsGeneratedHeaders Condition="'$(AppleToolsGeneratedHeaders)' == '' and '$(_AppleToolsSyntheticXcode)' == 'true'">true</AppleToolsGeneratedHeaders>
+    <AppleToolsLinkStubs Condition="'$(AppleToolsLinkStubs)' == '' and '$(_AppleToolsSyntheticXcode)' == 'true'">true</AppleToolsLinkStubs>
+
+    <!-- AppleToolsDir, AppleToolsLauncherDir and AppleToolsSysroot (the tool, the C sources
+         compiled on the build host and the iOS linker stubs) are set by
+         build/Majorsilence.AppleTools.props, or by a source build (test/ios/IBTest). -->
+    <_AppleToolsDll>$(AppleToolsDir)Majorsilence.AppleTools.dll</_AppleToolsDll>
+    <!-- The SDK's own dotnet host (set by the CLI for MSBuild), so the tool runs on the SDK's runtime. -->
+    <_AppleToolsDotnetHost>$(DOTNET_HOST_PATH)</_AppleToolsDotnetHost>
+    <_AppleToolsDotnetHost Condition="'$(_AppleToolsDotnetHost)' == ''">dotnet</_AppleToolsDotnetHost>
+  </PropertyGroup>
+
+  <!-- Process-wide environment for the workload's tool launches: the tasks start
+       tools in-process with Process.Start, so they inherit it. -->
+  <UsingTask TaskName="AppleToolsSetEnvironment"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Variables ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <PrependToPath ParameterType="System.String" Required="true" />
+      <!-- Off a Mac: the stand-in for macOS's C library, and the tools assembly that redirects to it. -->
+      <DarwinShim ParameterType="System.String" />
+      <ToolsAssembly ParameterType="System.String" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+          foreach (var v in Variables)
+            Environment.SetEnvironmentVariable(v.ItemSpec, v.GetMetadata("Value"));
+          var path = Environment.GetEnvironmentVariable("PATH") ?? "";
+          if (!path.StartsWith(PrependToPath + Path.PathSeparator, StringComparison.Ordinal))
+            Environment.SetEnvironmentVariable("PATH", PrependToPath + Path.PathSeparator + path);
+          if (!string.IsNullOrEmpty(DarwinShim) && !string.IsNullOrEmpty(ToolsAssembly))
+          {
+            // Child dotnet processes (the trimmer) redirect through a startup hook...
+            Environment.SetEnvironmentVariable("APPLETOOLS_DARWIN_SHIM", DarwinShim);
+            var hooks = Environment.GetEnvironmentVariable("DOTNET_STARTUP_HOOKS") ?? "";
+            if (hooks.IndexOf(ToolsAssembly, StringComparison.Ordinal) < 0)
+              Environment.SetEnvironmentVariable("DOTNET_STARTUP_HOOKS", hooks.Length == 0 ? ToolsAssembly : hooks + Path.PathSeparator + ToolsAssembly);
+            // ...and the workload's tasks in this process directly.
+            try
+            {
+              System.Reflection.Assembly.LoadFrom(ToolsAssembly).GetType("Majorsilence.AppleTools.NativeAliases", true)
+                .GetMethod("Install").Invoke(null, new object[] { DarwinShim });
+            }
+            catch (Exception e)
+            {
+              Log.LogWarning("apple-tools: could not redirect the workload's macOS C library calls in this build process: " + e.Message);
+            }
+          }
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <!-- Windows: the workload's Windows layer (Microsoft.iOS.Windows.Sdk) builds through a paired
+       Mac: IsMacEnabled stays false until a connection is made, which disables most of the
+       build, and every task with a SessionId is sent to the Mac. Build locally instead:
+       IsMacEnabled is set here, before the workload's props read it (they keep a preset value),
+       and the remote-build switch is turned off once the Windows layer has set it (below), so
+       no build session exists and the connection targets (_SayHello, ...) skip themselves. -->
+  <PropertyGroup Condition="'$(_AppleToolsActive)' == 'true' and $([MSBuild]::IsOSPlatform('Windows'))">
+    <IsMacEnabled>true</IsMacEnabled>
+    <IsRemoteBuild>false</IsRemoteBuild>
+    <!-- The Windows layer's props translate SDK paths into the paired Mac's (/usr/local/share/dotnet);
+         here the "Mac" is this machine. -->
+    <_DotNetRootRemoteDirectory>$(NetCoreRoot)</_DotNetRootRemoteDirectory>
+    <_XamarinSdkRootOnMac>$(_XamarinSdkRoot)</_XamarinSdkRootOnMac>
+    <_XamarinSdkRootDirectoryOnMac>$(_XamarinSdkRootDirectory)</_XamarinSdkRootDirectoryOnMac>
+    <!-- Targets of the Windows layer that only make sense with a Mac are redefined in a file imported
+         after it (the SDK imports AfterMicrosoftNETSdkTargets, in order, after the workload's targets). -->
+    <AfterMicrosoftNETSdkTargets>$(AfterMicrosoftNETSdkTargets);$(MSBuildThisFileDirectory)Majorsilence.AppleTools.Windows.targets</AfterMicrosoftNETSdkTargets>
+  </PropertyGroup>
+
+  <Target Name="_AppleToolsLocalBuild"
+          Condition="'$(_AppleToolsActive)' == 'true' and $([MSBuild]::IsOSPlatform('Windows'))"
+          AfterTargets="EvaluateRemoteBuild">
+    <PropertyGroup>
+      <IsRemoteBuild>false</IsRemoteBuild>
+      <BuildSessionId />
+    </PropertyGroup>
+  </Target>
+
+  <!-- Off-Mac, the workload's ibtool/actool tasks (XcodeCompilerToolTask) crash before launching
+       the tool: they ask macOS whether MSBuild runs under Rosetta, P/Invoking sysctlbyname in
+       /usr/lib/libSystem.dylib. The answer is cached in a static, so pre-answer "not translated"
+       in the workload's own (already loaded) task assembly. -->
+  <UsingTask TaskName="AppleToolsNotTranslated"
+             TaskFactory="RoslynCodeTaskFactory"
+             AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <Found ParameterType="System.Boolean" Output="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.Reflection" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+          foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
+          {
+            if (assembly.GetName().Name != "Xamarin.MacDev.Tasks")
+              continue;
+            var field = assembly.GetType("Xamarin.MacDev.Tasks.XcodeCompilerToolTask")?.GetField("translated", BindingFlags.Static | BindingFlags.NonPublic);
+            if (field != null && field.FieldType == typeof(bool?))
+            {
+              field.SetValue(null, (bool?)false);
+              Found = true;
+            }
+          }
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="_AppleToolsNotTranslated"
+          Condition="'$(_AppleToolsActive)' == 'true' and !$([MSBuild]::IsOSPlatform('OSX'))"
+          BeforeTargets="_CoreCompileInterfaceDefinitions;_CoreCompileImageAssets">
+    <AppleToolsNotTranslated>
+      <Output TaskParameter="Found" PropertyName="_AppleToolsNotTranslatedFound" />
+    </AppleToolsNotTranslated>
+    <Message Condition="'$(_AppleToolsNotTranslatedFound)' != 'true'" Importance="High"
+             Text="apple-tools: could not pre-set the workload's Rosetta check (Xamarin.MacDev.Tasks.XcodeCompilerToolTask.translated); if ibtool/actool fail with DllNotFoundException for libSystem.dylib, this workload version needs an update to Majorsilence.AppleTools." />
+  </Target>
+
+  <!-- Windows: the ACTool task finds the asset catalog of Info.plist's XSAppIconAssets
+       ("Assets.xcassets/AppIcon.appiconset") by looking for ".xcassets" + Path.DirectorySeparatorChar,
+       which is '\' here (with a paired Mac the task runs there), so without this the app icon is
+       silently left out. Use this host's separator. -->
+  <Target Name="_AppleToolsManifestPaths"
+          Condition="'$(_AppleToolsActive)' == 'true' and $([MSBuild]::IsOSPlatform('Windows'))"
+          AfterTargets="_ReadAppManifest">
+    <PropertyGroup>
+      <_XSAppIconAssets>$(_XSAppIconAssets.Replace('/', '\'))</_XSAppIconAssets>
+      <_XSLaunchImageAssets>$(_XSLaunchImageAssets.Replace('/', '\'))</_XSLaunchImageAssets>
+    </PropertyGroup>
+  </Target>
+
+  <!-- Windows: the workload zips the .ipa with System.IO.Compression, which records no Unix file
+       modes, so on the device the app's executable wouldn't be executable. Rewrite it with modes. -->
+  <Target Name="_AppleToolsIpaModes"
+          Condition="'$(_AppleToolsActive)' == 'true' and $([MSBuild]::IsOSPlatform('Windows')) and '$(BuildIpa)' == 'true' and Exists('$(IpaPackagePath)')"
+          AfterTargets="_ZipIpa">
+    <Exec Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; ipa-modes &quot;$(IpaPackagePath)&quot;"
+          StandardOutputImportance="Low" />
+  </Target>
+
+  <!-- Tool names the workload (and the ILCompiler targets' probes) launch. -->
+  <ItemGroup Condition="'$(_AppleToolsActive)' == 'true'">
+    <!-- zip: the workload packs the .ipa with `zip -r -y` off Windows; ours keeps file modes and
+         needs no zip installed. -->
+    <_AppleToolsTool Include="xcrun;clang;clang++;codesign;install_name_tool;strip;dsymutil;mdimport;ditto;zip" />
+    <!-- Windows: MSBuild's Exec runs cmd.exe, which lacks the `command -v` the ILCompiler targets probe xcrun with. -->
+    <_AppleToolsTool Include="command" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!-- The generated tool wrappers, first on PATH for the build. -->
+    <_AppleToolsBin>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'appletools-xcode', 'bin'))</_AppleToolsBin>
+    <_AppleToolsBin>$(_AppleToolsBin.TrimEnd('/').TrimEnd('\'))</_AppleToolsBin>
+    <!-- Windows wrappers are copies of a small launcher, compiled with zig from the
+         Majorsilence.AppleTools package's sources. -->
+    <_AppleToolsLauncherSource>$(AppleToolsLauncherDir)appletools-tool.c</_AppleToolsLauncherSource>
+    <_AppleToolsLauncherExe>$(_AppleToolsBin)/appletools-tool.exe</_AppleToolsLauncherExe>
+    <!-- Linux: a stand-in for macOS's C library, which the workload's tasks and trimmer steps P/Invoke (darwin-shim.c). -->
+    <_AppleToolsDarwinShimSource>$(AppleToolsLauncherDir)darwin-shim.c</_AppleToolsDarwinShimSource>
+    <_AppleToolsDarwinShim Condition="$([MSBuild]::IsOSPlatform('Linux'))">$(_AppleToolsBin)/libappletools-darwin.so</_AppleToolsDarwinShim>
+    <!-- And a libc.dll for the workload's trimmer steps, which P/Invoke libc's realpath on every host. -->
+    <_AppleToolsLibcShimSource>$(AppleToolsLauncherDir)libc-shim.c</_AppleToolsLibcShimSource>
+    <_AppleToolsLibcShim>$(_AppleToolsBin)/libc.dll</_AppleToolsLibcShim>
+  </PropertyGroup>
+
+  <!-- Before anything is compiled from or run out of the Majorsilence.AppleTools package. -->
+  <Target Name="_AppleToolsToolsCheck"
+          Condition="'$(_AppleToolsActive)' == 'true'">
+    <Error Condition="!Exists('$(_AppleToolsDll)')"
+           Text="apple-tools: Majorsilence.AppleTools.dll was not found in '$(AppleToolsDir)'. It comes from the Majorsilence.AppleTools package, which Majorsilence.AppleTools depends on: run a restore. To use a local build of github.com/majorsilence/Majorsilence.AppleTools instead, set AppleToolsDir to its `dotnet publish src/Majorsilence.AppleTools` output." />
+    <Error Condition="!Exists('$(_AppleToolsLauncherSource)') or !Exists('$(_AppleToolsDarwinShimSource)') or !Exists('$(_AppleToolsLibcShimSource)')"
+           Text="apple-tools: the launcher and shim sources were not found in '$(AppleToolsLauncherDir)'. Set AppleToolsLauncherDir to the src/launcher folder of Majorsilence.AppleTools, or restore its package." />
+    <Error Condition="'$(AppleToolsLinkStubs)' == 'true' and !Exists('$(AppleToolsSysroot)/SDKSettings.json')"
+           Text="apple-tools: the iOS linker stubs were not found in '$(AppleToolsSysroot)'. Set AppleToolsSysroot to the src/sysroot folder of Majorsilence.AppleTools, or restore its package." />
+  </Target>
+
+  <!-- Windows: Process.Start and cmd.exe only run executables, so the wrappers can't be shell
+       scripts. Compile the launcher (appletools-tool.c) once; each tool name is a copy of it. -->
+  <Target Name="_AppleToolsWindowsLauncher"
+          Condition="'$(_AppleToolsActive)' == 'true' and $([MSBuild]::IsOSPlatform('Windows'))"
+          DependsOnTargets="_AppleToolsSetPathToZig;_AppleToolsToolsCheck"
+          Inputs="$(_AppleToolsLauncherSource);$(_AppleToolsLibcShimSource)"
+          Outputs="$(_AppleToolsLauncherExe);$(_AppleToolsLibcShim)">
+    <MakeDir Directories="$(_AppleToolsBin)" />
+    <!-- -mcpu=baseline: zig targets the build machine's CPU by default, and its LLVM (built with
+         assertions) has failed on some CI machines' CPUs. -->
+    <Exec Command="&quot;$(_AppleToolsZigExe)&quot; cc -O2 -s -mcpu=baseline &quot;$(_AppleToolsLauncherSource)&quot; -o &quot;$(_AppleToolsLauncherExe)&quot;"
+          StandardOutputImportance="Low" />
+    <Exec Command="&quot;$(_AppleToolsZigExe)&quot; cc -O2 -s -mcpu=baseline -shared &quot;$(_AppleToolsLibcShimSource)&quot; -lole32 -o &quot;$(_AppleToolsLibcShim)&quot;"
+          StandardOutputImportance="Low" />
+  </Target>
+
+  <Target Name="_AppleToolsLinuxShim"
+          Condition="'$(_AppleToolsActive)' == 'true' and $([MSBuild]::IsOSPlatform('Linux'))"
+          DependsOnTargets="_AppleToolsSetPathToZig;_AppleToolsToolsCheck"
+          Inputs="$(_AppleToolsDarwinShimSource)"
+          Outputs="$(_AppleToolsDarwinShim)">
+    <MakeDir Directories="$(_AppleToolsBin)" />
+    <Exec Command="&quot;$(_AppleToolsZigExe)&quot; cc -O2 -s -mcpu=baseline -shared -fPIC &quot;$(_AppleToolsDarwinShimSource)&quot; -o &quot;$(_AppleToolsDarwinShim)&quot;"
+          StandardOutputImportance="Low" />
+  </Target>
+
+  <Target Name="AppleToolsSetup"
+          Condition="'$(_AppleToolsActive)' == 'true'"
+          BeforeTargets="PrepareForBuild;_DetectSdkLocations;SetupOSSpecificProps"
+          DependsOnTargets="_AppleToolsSetPathToZig;_AppleToolsToolsCheck;_AppleToolsWindowsLauncher;_AppleToolsLinuxShim">
+
+    <Error Condition="'$(_AppleToolsSyntheticXcode)' == 'true' and ('$(_AppleToolsXcodeVersion)' == '' or '$(_AppleToolsSyntheticSdkVersion)' == '')"
+           Text="apple-tools: the iOS workload's RecommendedXcodeVersion / SDK version properties were not found, so no stand-in Xcode can be generated. Set AppleToolsXcodeDir to an Xcode folder." />
+    <Error Condition="'$(_AppleToolsSyntheticXcode)' == 'true' and ('$(AppleToolsGeneratedHeaders)' != 'true' or '$(AppleToolsLinkStubs)' != 'true')"
+           Text="apple-tools: without an Xcode (AppleToolsXcodeDir) there are no SDK headers or libraries, so AppleToolsGeneratedHeaders and AppleToolsLinkStubs must stay enabled." />
+    <Exec Condition="'$(_AppleToolsSyntheticXcode)' == 'true'"
+          Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; synthetic-xcode --out &quot;$(AppleToolsXcodeDir)&quot; --xcode-version $(_AppleToolsXcodeVersion) --sdk-version $(_AppleToolsSyntheticSdkVersion)"
+          StandardOutputImportance="Low" />
+    <!-- Workloads before 26.5 launch actool and ibtool as /usr/bin/xcrun, ignoring PATH. On a Mac
+         that xcrun hands over to the selected Xcode's own (written below); elsewhere it doesn't exist. -->
+    <PropertyGroup>
+      <_AppleToolsOldWorkloadAssets Condition="!$([MSBuild]::IsOSPlatform('OSX')) and '$(_PackageVersion)' != '' and $([MSBuild]::VersionLessThan('$(_PackageVersion)', '26.5')) and ('@(ImageAsset)' != '' or '@(InterfaceDefinition)' != '')">true</_AppleToolsOldWorkloadAssets>
+      <!-- A versioned TFM (net10.0-ios26.0) picks that SDK pack even from a newer workload. -->
+      <_AppleToolsPinnedTfm Condition="$(TargetFramework.Contains('-ios$(TargetPlatformVersion)'))">true</_AppleToolsPinnedTfm>
+    </PropertyGroup>
+    <Error Condition="'$(_AppleToolsOldWorkloadAssets)' == 'true' and '$(_AppleToolsPinnedTfm)' == 'true'"
+           Text="apple-tools: TargetFramework '$(TargetFramework)' selects iOS SDK $(_PackageVersion), which compiles asset catalogs and storyboards through /usr/bin/xcrun, a Mac-only tool. Off a Mac, use TargetFramework '$(TargetFramework.Replace('-ios$(TargetPlatformVersion)', '-ios'))' (or iOS 26.5 or later); the iOS versions the app runs on are set by SupportedOSPlatformVersion, not by the TargetFramework." />
+    <Error Condition="'$(_AppleToolsOldWorkloadAssets)' == 'true' and '$(_AppleToolsPinnedTfm)' != 'true'"
+           Text="apple-tools: iOS workload $(_PackageVersion) compiles asset catalogs and storyboards through /usr/bin/xcrun, a Mac-only tool. Off a Mac, use iOS workload 26.5 or later: `dotnet workload update`, or `apple-tools install-workload` (on Linux). The iOS versions the app runs on are set by SupportedOSPlatformVersion, not by the workload version." />
+    <Error Condition="!Exists('$(AppleToolsXcodeDir)/Contents/version.plist')"
+           Text="apple-tools: no Xcode found at '$(AppleToolsXcodeDir)'. Set AppleToolsXcodeDir to an Xcode folder, or leave it unset to build without one." />
+    <Error Condition="'$(PublishAot)' != 'true' or '$(_IsPublishing)' != 'true'"
+           Text="apple-tools: building iOS apps without a Mac requires Native AOT: use `dotnet publish -r ios-arm64 -p:PublishAot=true` (for the simulator: `dotnet build -r iossimulator-arm64 -p:PublishAot=true -p:_IsPublishing=true`). The Mono runtime's iOS AOT compiler only exists for macOS hosts." />
+
+    <PropertyGroup>
+      <!-- Point the workload at the chosen Xcode instead of xcode-select. -->
+      <XcodeLocation>$(AppleToolsXcodeDir)</XcodeLocation>
+      <!-- Codesign launches $(CodesignPath)/codesign rather than going through xcrun. -->
+      <CodesignPath>$(_AppleToolsBin)</CodesignPath>
+      <!-- The Ditto task (embedding frameworks, .ipa payloads) runs $(DittoPath) instead of /usr/bin/ditto. -->
+      <DittoPath>$(_AppleToolsBin)/ditto</DittoPath>
+      <!-- dSYM bundles need Apple's dsymutil. -->
+      <NoDSymUtil>true</NoDSymUtil>
+    </PropertyGroup>
+
+    <!-- One wrapper per tool name. -->
+    <WriteLinesToFile Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
+                      File="$(_AppleToolsBin)/%(_AppleToolsTool.Identity)"
+                      Lines="#!/bin/sh;exec &quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; %(_AppleToolsTool.Identity) &quot;$@&quot;"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+    <Exec Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
+          Command="chmod +x @(_AppleToolsTool->'&quot;$(_AppleToolsBin)/%(Identity)&quot;', ' ')"
+          StandardOutputImportance="Low" />
+    <!-- Macs: /usr/bin/xcrun (which workloads before 26.5 launch by path) hands over to
+         $DEVELOPER_DIR/usr/bin/xcrun, so the stand-in Xcode gets ours. -->
+    <PropertyGroup>
+      <_AppleToolsDeveloperXcrun>$(AppleToolsXcodeDir)/Contents/Developer/usr/bin/xcrun</_AppleToolsDeveloperXcrun>
+    </PropertyGroup>
+    <WriteLinesToFile Condition="'$(_AppleToolsSyntheticXcode)' == 'true' and !$([MSBuild]::IsOSPlatform('Windows'))"
+                      File="$(_AppleToolsDeveloperXcrun)"
+                      Lines="#!/bin/sh;exec &quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; xcrun &quot;$@&quot;"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+    <Exec Condition="'$(_AppleToolsSyntheticXcode)' == 'true' and !$([MSBuild]::IsOSPlatform('Windows'))"
+          Command="chmod +x &quot;$(_AppleToolsDeveloperXcrun)&quot;"
+          StandardOutputImportance="Low" />
+    <Copy Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+          SourceFiles="$(_AppleToolsLauncherExe)"
+          DestinationFiles="$(_AppleToolsBin)/%(_AppleToolsTool.Identity).exe"
+          SkipUnchangedFiles="true" />
+    <WriteLinesToFile Condition="$([MSBuild]::IsOSPlatform('Windows'))"
+                      File="$(_AppleToolsBin)/appletools-tool.cfg"
+                      Lines="$(_AppleToolsDotnetHost);$([System.IO.Path]::GetFullPath('$(_AppleToolsDll)'))"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+
+    <ItemGroup>
+      <_AppleToolsEnv Include="APPLETOOLS_ZIG" Value="$(_AppleToolsZigExe)" />
+      <_AppleToolsEnv Include="APPLETOOLS_XCODE_BIN" Value="$(_AppleToolsBin)" />
+      <!-- The workload passes DEVELOPER_DIR to the tools it launches, but the
+           ILCompiler targets' own xcrun SDK-path probe doesn't; set it
+           process-wide, the way xcode-select would. -->
+      <_AppleToolsEnv Include="DEVELOPER_DIR" Value="$(AppleToolsXcodeDir)/Contents/Developer" />
+      <!-- Workloads before 27.0 don't pass XcodeLocation to DetectSdkLocations; they read this.
+           27.0 and later warn that it is deprecated, so only older ones get it. -->
+      <_AppleToolsEnv Include="MD_APPLE_SDK_ROOT" Value="$(AppleToolsXcodeDir)" Condition="'$(_PackageVersion)' == '' or $([MSBuild]::VersionLessThan('$(_PackageVersion)', '27.0'))" />
+      <!-- AppleToolsLinkStubs=true: link against Majorsilence.AppleTools' .tbd stubs
+           (AppleToolsSysroot) instead of the SDK's. -->
+      <_AppleToolsEnv Include="APPLETOOLS_SYSROOT" Value="$(AppleToolsSysroot)" Condition="'$(AppleToolsLinkStubs)' == 'true'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <!-- The workload's P/Invokes into macOS's C library: the Linux stand-in, or on Windows libc.dll. -->
+      <_AppleToolsDarwinShimInUse Condition="$([MSBuild]::IsOSPlatform('Linux'))">$(_AppleToolsDarwinShim)</_AppleToolsDarwinShimInUse>
+      <_AppleToolsDarwinShimInUse Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(_AppleToolsLibcShim)</_AppleToolsDarwinShimInUse>
+    </PropertyGroup>
+    <AppleToolsSetEnvironment Variables="@(_AppleToolsEnv)" PrependToPath="$(_AppleToolsBin)"
+                               DarwinShim="$(_AppleToolsDarwinShimInUse)"
+                               ToolsAssembly="$([System.IO.Path]::GetFullPath('$(_AppleToolsDll)'))" />
+
+  </Target>
+
+  <!-- Device signing without a Keychain. The workload's DetectSigningIdentity searches the macOS
+       Keychain and ~/Library for a certificate and provisioning profile; instead, the build names
+       them:
+         AppleToolsSignP12File          - the Apple Development (or Distribution) certificate, as .p12
+         AppleToolsSignP12PasswordFile  - a file holding the .p12 password (kept out of build logs)
+         AppleToolsProvisioningProfile  - the .mobileprovision covering the app's bundle ID
+       The tool checks they belong together and pre-sets the detected signing key, which makes
+       DetectSigningIdentity skip its own search; the detected profile, app ID and distribution
+       type are then set the way it would have. Our codesign reads the .p12 from the environment. -->
+  <Target Name="_AppleToolsSigningIdentity"
+          Condition="'$(_AppleToolsActive)' == 'true' and '$(EnableCodeSigning)' == 'true' and '$(_SdkIsSimulator)' != 'true'"
+          BeforeTargets="_DetectSigningIdentity"
+          DependsOnTargets="AppleToolsSetup">
+
+    <Error Condition="'$(AppleToolsSignP12File)' == '' or '$(AppleToolsProvisioningProfile)' == ''"
+           Text="apple-tools: signing an iOS device build needs your Apple Development certificate and a provisioning profile, since there is no Keychain to search: set AppleToolsSignP12File (the certificate exported as .p12), AppleToolsSignP12PasswordFile (a file holding its password) and AppleToolsProvisioningProfile (a .mobileprovision downloaded from the Apple Developer portal for this bundle ID). To build without signing, set EnableCodeSigning=false." />
+    <Error Condition="!Exists('$(AppleToolsSignP12File)')" Text="AppleToolsSignP12File '$(AppleToolsSignP12File)' does not exist." />
+    <Error Condition="'$(AppleToolsSignP12PasswordFile)' != '' and !Exists('$(AppleToolsSignP12PasswordFile)')" Text="AppleToolsSignP12PasswordFile '$(AppleToolsSignP12PasswordFile)' does not exist." />
+    <Error Condition="!Exists('$(AppleToolsProvisioningProfile)')" Text="AppleToolsProvisioningProfile '$(AppleToolsProvisioningProfile)' does not exist." />
+
+    <PropertyGroup>
+      <_AppleToolsSigningDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'appletools-signing'))</_AppleToolsSigningDir>
+      <_AppleToolsSignP12>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AppleToolsSignP12File)'))</_AppleToolsSignP12>
+      <_AppleToolsSignP12Password Condition="'$(AppleToolsSignP12PasswordFile)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AppleToolsSignP12PasswordFile)'))</_AppleToolsSignP12Password>
+    </PropertyGroup>
+
+    <Exec Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; signing-identity --p12 &quot;$(_AppleToolsSignP12)&quot; @(_AppleToolsSignPasswordArg->'--password-file &quot;%(Identity)&quot;') --profile &quot;$(AppleToolsProvisioningProfile)&quot; --bundle-id &quot;$(_BundleIdentifier)&quot; --out &quot;$(_AppleToolsSigningDir.TrimEnd('/').TrimEnd('\'))&quot;"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_AppleToolsSigningInfo" />
+    </Exec>
+
+    <PropertyGroup>
+      <!-- thumbprint|profile path without extension|app ID|distribution type|certificate|profile name -->
+      <_CodeSigningKey>$(_AppleToolsSigningInfo.Split('|')[0])</_CodeSigningKey>
+    </PropertyGroup>
+    <Message Importance="High" Text="apple-tools: signing with '$(_AppleToolsSigningInfo.Split('|')[4])' and provisioning profile '$(_AppleToolsSigningInfo.Split('|')[5])' ($(_AppleToolsSigningInfo.Split('|')[3]))." />
+
+    <ItemGroup>
+      <_AppleToolsSigningEnv Include="APPLETOOLS_SIGN_P12" Value="$(_AppleToolsSignP12)" />
+      <_AppleToolsSigningEnv Include="APPLETOOLS_SIGN_P12_PASSWORD_FILE" Value="$(_AppleToolsSignP12Password)" />
+    </ItemGroup>
+    <AppleToolsSetEnvironment Variables="@(_AppleToolsSigningEnv)" PrependToPath="$(_AppleToolsBin)" />
+  </Target>
+
+  <ItemGroup Condition="'$(AppleToolsSignP12PasswordFile)' != ''">
+    <_AppleToolsSignPasswordArg Include="$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AppleToolsSignP12PasswordFile)'))" />
+  </ItemGroup>
+
+  <Target Name="_AppleToolsSigningIdentityResult"
+          Condition="'$(_AppleToolsSigningInfo)' != ''"
+          AfterTargets="_DetectSigningIdentity">
+    <PropertyGroup>
+      <!-- The workload finds a profile as Path.Combine(profileDir, name + ".mobileprovision"),
+           so the rooted path (without extension) of our copy works as its "name". -->
+      <_ProvisioningProfile>$(_AppleToolsSigningInfo.Split('|')[1])</_ProvisioningProfile>
+      <_AppIdentifier>$(_AppleToolsSigningInfo.Split('|')[2])</_AppIdentifier>
+      <_DistributionType>$(_AppleToolsSigningInfo.Split('|')[3])</_DistributionType>
+    </PropertyGroup>
+  </Target>
+
+  <!-- AppleToolsGeneratedHeaders=true: compile the workload's generated native code
+       (main.mm, registrar.mm) against Objective-C declarations generated from the binding
+       assemblies' metadata ([Register], [Protocol], struct layouts) instead of the SDK's
+       headers. Only the platform assembly: the registrar declares the types of other binding
+       assemblies itself, as no SDK header has them. And the runtime pack's copy of it, since
+       the reference assembly has no private struct fields, so no layouts. -->
+  <Target Name="_AppleToolsObjCShims"
+          Condition="'$(_AppleToolsActive)' == 'true' and '$(AppleToolsGeneratedHeaders)' == 'true'"
+          BeforeTargets="_CompileNativeExecutable;_CompilePostTrimmingFiles"
+          DependsOnTargets="AppleToolsSetup">
+
+    <PropertyGroup>
+      <_AppleToolsObjCShimDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'appletools-objc'))</_AppleToolsObjCShimDir>
+      <_AppleToolsObjCShimDir>$(_AppleToolsObjCShimDir.TrimEnd('/').TrimEnd('\'))</_AppleToolsObjCShimDir>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <_AppleToolsObjCShimInput Include="@(RuntimePackAsset)" Condition="'%(Filename)%(Extension)' == 'Microsoft.iOS.dll'" />
+    </ItemGroup>
+
+    <Error Condition="'@(_AppleToolsObjCShimInput)' == ''" Text="apple-tools: the runtime pack's Microsoft.iOS.dll was not found among the RuntimePackAsset items." />
+    <WriteLinesToFile File="$(_AppleToolsObjCShimDir).rsp"
+                      Lines="@(_AppleToolsObjCShimInput->'%(FullPath)')"
+                      Overwrite="true"
+                      WriteOnlyWhenDifferent="true" />
+    <Exec Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; objc-shims --out &quot;$(_AppleToolsObjCShimDir)&quot; &quot;@$(_AppleToolsObjCShimDir).rsp&quot;"
+          StandardOutputImportance="Low" />
+
+    <ItemGroup>
+      <_AppleToolsShimEnv Include="APPLETOOLS_OBJC_SHIMS" Value="$(_AppleToolsObjCShimDir)" />
+    </ItemGroup>
+    <AppleToolsSetEnvironment Variables="@(_AppleToolsShimEnv)" PrependToPath="$(_AppleToolsBin)" />
+  </Target>
+
+</Project>

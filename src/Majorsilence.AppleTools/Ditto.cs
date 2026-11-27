@@ -35,7 +35,7 @@ public static class Ditto
             if (MetadataOptions.Contains(a))
                 continue;
             if (a.StartsWith('-'))
-                throw new AppleToolException($"AotAnywhere: ditto option '{a}' is not supported off-Mac.");
+                throw new AppleToolException($"apple-tools: ditto option '{a}' is not supported off-Mac.");
             paths.Add(a);
         }
         if (paths.Count < 2)
@@ -51,7 +51,7 @@ public static class Ditto
                     ? Path.Combine(destination, Path.GetFileName(source.TrimEnd('/', '\\')))
                     : destination, archs);
             else
-                throw new AppleToolException($"AotAnywhere: ditto: '{source}' does not exist.");
+                throw new AppleToolException($"apple-tools: ditto: '{source}' does not exist.");
         }
     }
 

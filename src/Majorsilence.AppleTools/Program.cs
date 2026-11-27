@@ -80,9 +80,9 @@ static class Tools
         // The .ipa: `zip -r -y` (macOS/Linux), or a mode fix-up of the Windows-made archive.
         "zip" => Done(() => ZipTool.Run(args)),
         "ipa-modes" => Done(() => ZipTool.FixModes(args.Single())),
-        // On a Mac with Xcode (AotAnywhereAppleForce), defer anything not reimplemented here.
+        // On a Mac with Xcode (AppleToolsForce), defer anything not reimplemented here.
         _ when OperatingSystem.IsMacOS() && File.Exists(AppleXcrun) => Exec(AppleXcrun, [tool, .. args], AppleToolEnvironment()),
-        _ => throw new AppleToolException($"AotAnywhere: the Xcode tool '{tool}' is not available off-Mac. If the project uses a feature that needs it (Metal shaders, Core ML models, SceneKit assets, ...), it can only be built on a Mac with Xcode."),
+        _ => throw new AppleToolException($"apple-tools: the Xcode tool '{tool}' is not available off-Mac. If the project uses a feature that needs it (Metal shaders, Core ML models, SceneKit assets, ...), it can only be built on a Mac with Xcode."),
     };
 
     // derq query -f xml -i <entitlements.plist> -o <out.der> --raw: the DER form of a simulator
@@ -100,11 +100,11 @@ static class Tools
                 case "-i": input = args[++i]; break;
                 case "-o": output = args[++i]; break;
                 case "--raw": raw = true; break;
-                default: throw new AppleToolException($"AotAnywhere: derq: unsupported argument '{args[i]}'.");
+                default: throw new AppleToolException($"apple-tools: derq: unsupported argument '{args[i]}'.");
             }
         }
         if (format is not ("xml" or null) || !raw || input is null || output is null)
-            throw new AppleToolException("AotAnywhere: derq: only 'derq query -f xml -i <plist> -o <der> --raw' is supported.");
+            throw new AppleToolException("apple-tools: derq: only 'derq query -f xml -i <plist> -o <der> --raw' is supported.");
         File.WriteAllBytes(output, EntitlementsDer.Encode(Plist.ReadDictionary(File.ReadAllBytes(input))));
         return 0;
     }
@@ -147,7 +147,7 @@ static class Tools
             break;
         }
         if (i >= args.Count)
-            throw new AppleToolException("AotAnywhere: xcrun was called without a tool.");
+            throw new AppleToolException("apple-tools: xcrun was called without a tool.");
         return Run(args[i], args.Skip(i + 1).ToList());
     }
 
@@ -156,12 +156,12 @@ static class Tools
         // The ILCompiler targets probe `clang --version` to pick linker workarounds for specific
         // Xcode releases; report a version none of them apply to.
         if (args is ["--version"] or ["-v"])
-            return Print($"Apple clang version 17.0.0 (AotAnywhere: zig cc)\nTarget: arm64-apple-darwin\nThread model: posix");
+            return Print($"Apple clang version 17.0.0 (apple-tools: zig cc)\nTarget: arm64-apple-darwin\nThread model: posix");
 
         // Set by the Apple package's targets when compiling against generated declarations
-        // (AotAnywhereAppleGeneratedHeaders) instead of the SDK's headers.
+        // (AppleToolsGeneratedHeaders) instead of the SDK's headers.
         HeaderShims? shims = null;
-        if (Environment.GetEnvironmentVariable("AOTANYWHERE_OBJC_SHIMS") is { Length: > 0 } shimDir)
+        if (Environment.GetEnvironmentVariable("APPLETOOLS_OBJC_SHIMS") is { Length: > 0 } shimDir)
         {
             shims = new HeaderShims(shimDir, Path.Combine(ZigLibDir(), "libc", "include", "any-darwin-any"));
             // Non-umbrella framework headers (<CoreImage/CIFilterBuiltins.h>) are only known
@@ -171,8 +171,8 @@ static class Tools
                     ObjCShims.EnsureHeader(shimDir, header);
         }
 
-        // Set when linking against AotAnywhere's stubs (AotAnywhereAppleLinkStubs) instead of the SDK.
-        LinkStubs? stubs = Environment.GetEnvironmentVariable("AOTANYWHERE_APPLE_SYSROOT") is { Length: > 0 } sysroot
+        // Set when linking against the package's stubs (AppleToolsLinkStubs) instead of the SDK.
+        LinkStubs? stubs = Environment.GetEnvironmentVariable("APPLETOOLS_SYSROOT") is { Length: > 0 } sysroot
             ? new LinkStubs(sysroot, Environment.GetEnvironmentVariable("DEVELOPER_DIR"), Path.Combine(ZigLibDir(), "libc", "include", "any-darwin-any"))
             : null;
 
@@ -191,13 +191,13 @@ static class Tools
                 ExtraAssembly = compatibility.Select(ClangToZig.ForceLoadAssembly).ToList(),
             };
             foreach (var warning in ClangToZig.BackDeploymentWarnings(compatibility, ClangToZig.TargetOf(inv)))
-                Console.Error.WriteLine("AotAnywhere: warning: " + warning);
+                Console.Error.WriteLine("apple-tools: warning: " + warning);
         }
         // Stub links bind through a per-link copy of the stubs (see StubLink).
         string? linkSysroot = null;
         if (stubs is not null && !args.Contains("-c"))
         {
-            linkSysroot = Directory.CreateTempSubdirectory("aotanywhere-stubs-").FullName;
+            linkSysroot = Directory.CreateTempSubdirectory("appletools-stubs-").FullName;
             inv = inv with
             {
                 Args = StubLink.Prepare(inv.Args, stubs.Sysroot, linkSysroot, autolinkStart, referenced, weakOnly, flatObjCClasses: true),
@@ -269,7 +269,7 @@ static class Tools
         // Side objects for what zig's linker can't do itself (-sectcreate, toolchain-only
         // libraries), and the libc installation file for stub links.
         var linkArgs = inv.Args.ToList();
-        var dir = Directory.CreateTempSubdirectory("aotanywhere-link-").FullName;
+        var dir = Directory.CreateTempSubdirectory("appletools-link-").FullName;
         try
         {
             for (int i = 0; i < sources.Count; i++)
@@ -331,13 +331,13 @@ static class Tools
                     break;
                 default:
                     if (args[i].StartsWith('-'))
-                        throw new AppleToolException($"AotAnywhere: install_name_tool option '{args[i]}' is not supported.");
+                        throw new AppleToolException($"apple-tools: install_name_tool option '{args[i]}' is not supported.");
                     file = args[i];
                     break;
             }
         }
         if (file is null)
-            throw new AppleToolException("AotAnywhere: install_name_tool was called without a file.");
+            throw new AppleToolException("apple-tools: install_name_tool was called without a file.");
         File.WriteAllBytes(file, MachoInstallName.Edit(File.ReadAllBytes(file), id, changes));
         return 0;
     }
@@ -345,7 +345,7 @@ static class Tools
     // codesign [-v] [--force] [--timestamp[=none]] --sign <identity> [--entitlements <file>]
     //          [--generate-entitlement-der] [--keychain <kc>] [--allocate <path>] <path>...
     // "-" signs ad-hoc (simulator builds). Any other identity is the certificate in the .p12
-    // the Apple package's targets point AOTANYWHERE_SIGN_P12 at (there is no keychain off-Mac).
+    // the Apple package's targets point APPLETOOLS_SIGN_P12 at (there is no keychain off-Mac).
     static int Codesign(List<string> args)
     {
         string? identity = null, entitlementsFile = null;
@@ -370,13 +370,13 @@ static class Tools
                     break;
                 default:
                     if (a.StartsWith('-'))
-                        throw new AppleToolException($"AotAnywhere: codesign option '{a}' is not supported.");
+                        throw new AppleToolException($"apple-tools: codesign option '{a}' is not supported.");
                     paths.Add(a);
                     break;
             }
         }
         if (identity is null)
-            throw new AppleToolException("AotAnywhere: codesign was called without --sign.");
+            throw new AppleToolException("apple-tools: codesign was called without --sign.");
 
         SigningIdentity? signer = identity == "-" ? null : SigningIdentities.Load(identity);
         byte[]? entitlements = entitlementsFile is null ? null : File.ReadAllBytes(entitlementsFile);
@@ -416,7 +416,7 @@ static class Tools
                 case "--profile": profilePath = NextArg(args, ref i, args[i]); break;
                 case "--bundle-id": bundleId = NextArg(args, ref i, args[i]); break;
                 case "--out": outDir = NextArg(args, ref i, args[i]); break;
-                default: throw new AppleToolException($"AotAnywhere: signing-identity: unknown argument '{args[i]}'.");
+                default: throw new AppleToolException($"apple-tools: signing-identity: unknown argument '{args[i]}'.");
             }
         }
         if (p12 is null || profilePath is null || bundleId is null || outDir is null)
@@ -445,18 +445,18 @@ static class Tools
             else if (known.Contains(a))
             {
                 if (!values.TryAdd(a, NextArg(args, ref i, a)))
-                    throw new AppleToolException($"AotAnywhere: {command}: '{a}' was given twice.");
+                    throw new AppleToolException($"apple-tools: {command}: '{a}' was given twice.");
             }
             else if (positional is not null && !a.StartsWith('-'))
                 positional.Add(a);
             else
-                throw new AppleToolException($"AotAnywhere: {command}: unknown argument '{a}'. See `apple-tools help`.");
+                throw new AppleToolException($"apple-tools: {command}: unknown argument '{a}'. See `apple-tools help`.");
         }
         return values;
     }
 
     static string Required(Dictionary<string, string> o, string name, string command) =>
-        o.TryGetValue(name, out var v) ? v : throw new AppleToolException($"AotAnywhere: {command} needs {name}. See `apple-tools help`.");
+        o.TryGetValue(name, out var v) ? v : throw new AppleToolException($"apple-tools: {command} needs {name}. See `apple-tools help`.");
 
     static int DoctorTool(List<string> args)
     {
@@ -484,7 +484,7 @@ static class Tools
         var positional = new List<string>();
         var o = Options("install-workload", args, ["--dotnet"], positional);
         if (positional.Count > 1)
-            throw new AppleToolException("AotAnywhere: install-workload takes one version (e.g. 26.5.10318, or latest).");
+            throw new AppleToolException("apple-tools: install-workload takes one version (e.g. 26.5.10318, or latest).");
         return WorkloadInstaller.RunAsync(positional.FirstOrDefault(), o.GetValueOrDefault("--dotnet") ?? DotnetInstall.DefaultHost(), Console.Out).GetAwaiter().GetResult();
     }
 
@@ -495,7 +495,7 @@ static class Tools
         string keyPath = Required(o, "--key", command), csrPath = Required(o, "--csr", command);
         foreach (var path in new[] { keyPath, csrPath })
             if (File.Exists(path))
-                throw new AppleToolException($"AotAnywhere: '{path}' already exists; not overwriting it.");
+                throw new AppleToolException($"apple-tools: '{path}' already exists; not overwriting it.");
         string? keyPassword = o.TryGetValue("--key-password-file", out var kp) ? SigningRequests.ReadPassword(kp) : null;
         var (key, csr) = SigningRequests.Create(Required(o, "--name", command), Required(o, "--email", command), o.GetValueOrDefault("--country"), keyPassword);
         SigningRequests.WritePrivateFile(keyPath, System.Text.Encoding.ASCII.GetBytes(key));
@@ -526,7 +526,7 @@ static class Tools
         // Read it back the way the build will.
         var identity = SigningIdentities.LoadP12(outPath, o.GetValueOrDefault("--password-file"));
         Console.WriteLine($"Wrote {outPath}: '{identity.CommonName}', team {identity.TeamId}, valid until {identity.Certificate.NotAfter:yyyy-MM-dd}.");
-        Console.WriteLine($"Build with -p:AotAnywhereSignP12File={outPath}{(password.Length > 0 ? $" -p:AotAnywhereSignP12PasswordFile={o["--password-file"]}" : "")} -p:AotAnywhereProvisioningProfile=<profile>.");
+        Console.WriteLine($"Build with -p:AppleToolsSignP12File={outPath}{(password.Length > 0 ? $" -p:AppleToolsSignP12PasswordFile={o["--password-file"]}" : "")} -p:AppleToolsProvisioningProfile=<profile>.");
         if (password.Length == 0)
             Console.WriteLine("The .p12 has no password; pass --password-file to set one.");
         return 0;
@@ -538,7 +538,7 @@ static class Tools
         var positional = new List<string>();
         var o = Options(command, args, ["--p12", "--password-file", "--bundle-id"], positional);
         if (positional.Count != 1)
-            throw new AppleToolException("AotAnywhere: profile-dump takes one .mobileprovision file. See `apple-tools help`.");
+            throw new AppleToolException("apple-tools: profile-dump takes one .mobileprovision file. See `apple-tools help`.");
         var profile = Provisioning.Load(File.ReadAllBytes(positional[0]));
         Console.WriteLine(DescribeProfile(profile));
         if (!o.TryGetValue("--p12", out var p12))
@@ -642,11 +642,11 @@ static class Tools
             }
             catch (Exception e) when (e is InterfaceBuilder.CompileError or System.Xml.XmlException)
             {
-                if (Environment.GetEnvironmentVariable("AOTANYWHERE_IBTOOL_TRACE") is { Length: > 0 })
+                if (Environment.GetEnvironmentVariable("APPLETOOLS_IBTOOL_TRACE") is { Length: > 0 })
                     Console.Error.WriteLine(e);
                 errors.Add(new Dictionary<string, object>(StringComparer.Ordinal)
                 {
-                    ["description"] = $"{input}: {e.Message} (see docs/ios-targets.md for what AotAnywhere's ibtool supports; build on a Mac with Xcode for anything else)",
+                    ["description"] = $"{input}: {e.Message} (see docs/reference.md for what this ibtool supports; build on a Mac with Xcode for anything else)",
                 });
             }
         }
@@ -688,7 +688,7 @@ static class Tools
                         i++;
                     break;
                 case "--accent-color" or "--alternate-app-icon" or "--complication" or "--sticker-pack-identifier-prefix" or "--widget-background-color":
-                    return AcToolResult([], [$"AotAnywhere's actool does not support {args[i]}; build on a Mac with Xcode for that."]);
+                    return AcToolResult([], [$"This actool does not support {args[i]}; build on a Mac with Xcode for that."]);
                 default:
                     if (args[i].StartsWith("--", StringComparison.Ordinal))
                         break; // --errors, --warnings, --notices, --compress-pngs, --include-all-app-icons, ...
@@ -697,7 +697,7 @@ static class Tools
             }
         }
         if (compile is null)
-            throw new AppleToolException("AotAnywhere: actool needs --compile <directory>.");
+            throw new AppleToolException("apple-tools: actool needs --compile <directory>.");
 
         try
         {
@@ -705,7 +705,7 @@ static class Tools
         }
         catch (AssetCatalog.CompileError e)
         {
-            return AcToolResult([], [$"{e.Message} (AotAnywhere's actool compiles app icons and PNG image sets only; build on a Mac with Xcode for anything else)"]);
+            return AcToolResult([], [$"{e.Message} (This actool compiles app icons and PNG image sets only; build on a Mac with Xcode for anything else)"]);
         }
     }
 
@@ -741,7 +741,7 @@ static class Tools
                 case "--out": output = NextArg(args, ref i, "--out"); break;
                 case "--xcode-version": xcode = NextArg(args, ref i, "--xcode-version"); break;
                 case "--sdk-version": sdk = NextArg(args, ref i, "--sdk-version"); break;
-                default: throw new AppleToolException($"AotAnywhere: unknown synthetic-xcode option '{args[i]}'.");
+                default: throw new AppleToolException($"apple-tools: unknown synthetic-xcode option '{args[i]}'.");
             }
         }
         if (output is null || xcode is null || sdk is null)
@@ -767,7 +767,7 @@ static class Tools
         if (output is null || assemblies.Count == 0)
             throw new AppleToolException("usage: objc-shims --out <dir> (<assembly> | @<file>)...");
         var r = ObjCShims.Generate(assemblies, output);
-        Console.WriteLine($"AotAnywhere: Objective-C declarations for {r.Classes} classes, {r.Protocols} protocols and {r.Structs} structs written to {output}.");
+        Console.WriteLine($"apple-tools: Objective-C declarations for {r.Classes} classes, {r.Protocols} protocols and {r.Structs} structs written to {output}.");
         return 0;
     }
 
@@ -780,29 +780,29 @@ static class Tools
     static int DSymUtil(List<string> args)
     {
         if (args is ["--help"])
-            return Print("OVERVIEW: AotAnywhere dsymutil stand-in (no dSYM generation off-Mac)");
-        Console.Error.WriteLine("AotAnywhere: dSYM generation is not supported off-Mac; no .dSYM was produced.");
+            return Print("OVERVIEW: Majorsilence.AppleTools dsymutil stand-in (no dSYM generation off-Mac)");
+        Console.Error.WriteLine("apple-tools: dSYM generation is not supported off-Mac; no .dSYM was produced.");
         return 0;
     }
 
     static string DeveloperDir() =>
         Environment.GetEnvironmentVariable("DEVELOPER_DIR") is { Length: > 0 } d
             ? d
-            : throw new AppleToolException("AotAnywhere: DEVELOPER_DIR is not set, so the Xcode location is unknown.");
+            : throw new AppleToolException("apple-tools: DEVELOPER_DIR is not set, so the Xcode location is unknown.");
 
     // The directory of generated PATH wrappers (one per tool name).
     static string ToolsBin() =>
-        Environment.GetEnvironmentVariable("AOTANYWHERE_XCODE_BIN") is { Length: > 0 } b
+        Environment.GetEnvironmentVariable("APPLETOOLS_XCODE_BIN") is { Length: > 0 } b
             ? b
-            : throw new AppleToolException("AotAnywhere: AOTANYWHERE_XCODE_BIN is not set.");
+            : throw new AppleToolException("apple-tools: APPLETOOLS_XCODE_BIN is not set.");
 
     static string Zig() =>
-        Environment.GetEnvironmentVariable("AOTANYWHERE_ZIG") is { Length: > 0 } z
+        Environment.GetEnvironmentVariable("APPLETOOLS_ZIG") is { Length: > 0 } z
             ? z
-            : throw new AppleToolException("AotAnywhere: AOTANYWHERE_ZIG is not set, so zig cannot be found.");
+            : throw new AppleToolException("apple-tools: APPLETOOLS_ZIG is not set, so zig cannot be found.");
 
     // zig's lib directory, as zig reports it: a zig from PATH (UseExternalZig) has no directory in
-    // AOTANYWHERE_ZIG, and packaged zigs (Homebrew, distributions) keep lib somewhere else.
+    // APPLETOOLS_ZIG, and packaged zigs (Homebrew, distributions) keep lib somewhere else.
     static string ZigLibDir()
     {
         string zig = Zig();
@@ -826,7 +826,7 @@ static class Tools
         Path.GetFileNameWithoutExtension(sdkPath).Substring(platform.Length);
 
     static string NextArg(List<string> args, ref int i, string flag) =>
-        i + 1 < args.Count ? args[++i] : throw new AppleToolException($"AotAnywhere: '{flag}' is missing its value.");
+        i + 1 < args.Count ? args[++i] : throw new AppleToolException($"apple-tools: '{flag}' is missing its value.");
 
     static int Print(string s)
     {
@@ -844,7 +844,7 @@ static class Tools
     static int CommandV(List<string> args)
     {
         if (args is not ["-v", var name])
-            throw new AppleToolException("AotAnywhere: only `command -v <name>` is supported.");
+            throw new AppleToolException("apple-tools: only `command -v <name>` is supported.");
         var extensions = OperatingSystem.IsWindows()
             ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE;.CMD;.BAT").Split(';', StringSplitOptions.RemoveEmptyEntries).Prepend("")
             : [""];
@@ -858,13 +858,13 @@ static class Tools
         return 1;
     }
 
-    // AOTANYWHERE_APPLE_DEBUG=1: log the commands run and keep per-link temporary files.
-    static readonly bool Debug = Environment.GetEnvironmentVariable("AOTANYWHERE_APPLE_DEBUG") is "1" or "true";
+    // APPLETOOLS_DEBUG=1: log the commands run and keep per-link temporary files.
+    static readonly bool Debug = Environment.GetEnvironmentVariable("APPLETOOLS_DEBUG") is "1" or "true";
 
     static int Exec(string fileName, IEnumerable<string> arguments, IReadOnlyDictionary<string, string?>? environment = null, System.Text.StringBuilder? stderr = null)
     {
         if (Debug)
-            Console.Error.WriteLine("AotAnywhere: " + string.Join(' ', (environment ?? new Dictionary<string, string?>()).Select(e => $"{e.Key}={e.Value}").Append(fileName).Concat(arguments).Select(a => a.Contains(' ') ? $"'{a}'" : a)));
+            Console.Error.WriteLine("apple-tools: " + string.Join(' ', (environment ?? new Dictionary<string, string?>()).Select(e => $"{e.Key}={e.Value}").Append(fileName).Concat(arguments).Select(a => a.Contains(' ') ? $"'{a}'" : a)));
         var psi = new ProcessStartInfo(fileName) { UseShellExecute = false, RedirectStandardError = stderr is not null };
         foreach (var a in arguments)
             psi.ArgumentList.Add(a);
@@ -875,7 +875,7 @@ static class Tools
             else
                 psi.Environment[k] = v;
         }
-        using var p = Process.Start(psi) ?? throw new AppleToolException($"AotAnywhere: failed to start '{fileName}'.");
+        using var p = Process.Start(psi) ?? throw new AppleToolException($"apple-tools: failed to start '{fileName}'.");
         if (stderr is not null)
             stderr.Append(p.StandardError.ReadToEnd());
         p.WaitForExit();

@@ -111,7 +111,7 @@ public class MachoAutolinkTests
 
     static string Temp(byte[] data)
     {
-        var path = Path.Combine(Path.GetTempPath(), "aotanywhere-autolink-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(Path.GetTempPath(), "appletools-autolink-" + Guid.NewGuid().ToString("N"));
         File.WriteAllBytes(path, data);
         return path;
     }
@@ -160,7 +160,7 @@ public class MachoAutolinkTests
     [Test]
     public async Task ResolveKeepsOnlyWhatTheSearchPathsHaveAndIsNotAlreadyThere()
     {
-        var root = Path.Combine(Path.GetTempPath(), "aotanywhere-autolink-" + Guid.NewGuid().ToString("N"));
+        var root = Path.Combine(Path.GetTempPath(), "appletools-autolink-" + Guid.NewGuid().ToString("N"));
         var lib = Directory.CreateDirectory(Path.Combine(root, "lib")).FullName;
         var fw = Directory.CreateDirectory(Path.Combine(root, "fw")).FullName;
         File.WriteAllText(Path.Combine(lib, "libswiftMetal.tbd"), "");
@@ -189,7 +189,7 @@ public class MachoAutolinkTests
     public async Task WithUndefinedSymbolsOnlyLibrariesThatSupplyOneAreAdded()
     {
         // ld64 treats autolinked libraries as dead-strippable.
-        var lib = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "aotanywhere-autolink-" + Guid.NewGuid().ToString("N"))).FullName;
+        var lib = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "appletools-autolink-" + Guid.NewGuid().ToString("N"))).FullName;
         Stub(lib, "libLinked.tbd", "/usr/lib/libLinked.dylib", ["_a"]);
         Stub(lib, "libReexporter.tbd", "/usr/lib/libReexporter.dylib", [], ["_a"]);   // only re-exports what's already there
         Stub(lib, "libImplementer.tbd", "/usr/lib/libImplementer.dylib", ["_a"]);     // implements it: ld64 binds there
