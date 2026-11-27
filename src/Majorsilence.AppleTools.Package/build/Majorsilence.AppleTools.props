@@ -1,0 +1,16 @@
+<Project>
+
+  <!-- Where the package's contents are, for the MSBuild targets that drive the tools (they live
+       with the consumer, e.g. StuDev.AotAnywhere.Apple). Imported for direct and transitive
+       references alike (build/ and buildTransitive/ carry the same file). -->
+  <PropertyGroup>
+    <MajorsilenceAppleToolsRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</MajorsilenceAppleToolsRoot>
+    <!-- Majorsilence.AppleTools.dll, run as `dotnet Majorsilence.AppleTools.dll <tool> [args...]`. -->
+    <MajorsilenceAppleToolsDir>$(MajorsilenceAppleToolsRoot)tools/</MajorsilenceAppleToolsDir>
+    <!-- C sources to compile with zig on the build host: aotanywhere-tool.c, libc-shim.c, darwin-shim.c. -->
+    <MajorsilenceAppleToolsLauncherDir>$(MajorsilenceAppleToolsRoot)tools/launcher/</MajorsilenceAppleToolsLauncherDir>
+    <!-- The iOS linker stubs (.tbd), without a trailing separator. -->
+    <MajorsilenceAppleToolsSysroot>$(MajorsilenceAppleToolsRoot)sysroot</MajorsilenceAppleToolsSysroot>
+  </PropertyGroup>
+
+</Project>

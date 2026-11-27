@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.Build.NoTargets">
+
+  <!-- The tools-only package: the Xcode stand-in, the C sources compiled on the build host and
+       the iOS linker stubs. It carries no build logic of its own; the MSBuild targets that put
+       the tools on PATH live with the consumer and find the contents through the properties in
+       build/Majorsilence.AppleTools.props. -->
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+
+    <PackageId>Majorsilence.AppleTools</PackageId>
+    <Version Condition="'$(Version)' == ''">0.1.0-dev</Version>
+    <Authors>Peter Gill</Authors>
+    <Company>Majorsilence</Company>
+    <Copyright>Copyright (C) 2026 Peter Gill</Copyright>
+    <Description>Open-source C# stand-ins for the Xcode command-line tools the .NET iOS workload calls (xcrun, clang through zig, codesign, ibtool, actool, ditto, ...), with iOS linker stubs made without the Apple SDK. For local development builds on Linux, Windows and macOS, not App Store distribution.</Description>
+    <PackageProjectUrl>https://github.com/majorsilence/Majorsilence.AppleTools</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/majorsilence/Majorsilence.AppleTools</RepositoryUrl>
+    <PackageLicenseExpression>MIT OR Apache-2.0 OR BSD-3-Clause</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>ios;xcode;codesign;ibtool;actool;nativeaot;cross-compile</PackageTags>
+    <PackageOutputPath Condition="'$(PackageOutputPath)' == ''">$(MSBuildThisFileDirectory)../../artifacts/</PackageOutputPath>
+
+    <!-- The tool's own package references are published into tools/; nothing to express here. -->
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <!-- Assemblies outside lib/ are the point of this package. -->
+    <NoWarn>$(NoWarn);NU5100</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="build/Majorsilence.AppleTools.props" Pack="true" PackagePath="build;buildTransitive" />
+    <!-- Compiled with zig on first use by the consumer's targets. -->
+    <None Include="../launcher/*.c" Pack="true" PackagePath="tools/launcher" />
+    <!-- The iOS linker stubs (eng/generate-apple-ios-sysroot.cs). NuGet keeps a wildcard
+         item's directory under PackagePath itself. -->
+    <None Include="../sysroot/**/*.tbd;../sysroot/SDKSettings.json" Pack="true" PackagePath="sysroot/" />
+    <None Include="../../README.md;../../LICENSE;../../LICENSE-MIT;../../LICENSE-APACHE;../../LICENSE-BSD;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <!-- Publish the tool (framework-dependent, portable: one copy runs on every build host through
+       the SDK's dotnet) and pack it into tools/. A separate `dotnet publish` process, so its
+       restore and build don't run inside this project's. -->
+  <Target Name="PublishAppleTools">
+    <PropertyGroup>
+      <_AppleToolsPublishDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'apple-tools'))</_AppleToolsPublishDir>
+    </PropertyGroup>
+    <RemoveDir Directories="$(_AppleToolsPublishDir)" />
+    <Exec Command="dotnet publish &quot;$(MSBuildThisFileDirectory)../Majorsilence.AppleTools/Majorsilence.AppleTools.csproj&quot; -c Release -p:Version=$(Version) -o &quot;$(_AppleToolsPublishDir.TrimEnd('\').TrimEnd('/'))&quot;" />
+    <ItemGroup>
+      <_AppleToolsFile Include="$(_AppleToolsPublishDir)**/*" Exclude="$(_AppleToolsPublishDir)**/*.pdb" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="IncludeAppleToolsInPackage"
+          DependsOnTargets="PublishAppleTools"
+          BeforeTargets="_GetPackageFiles">
+    <ItemGroup>
+      <!-- NuGet appends each file's %(RecursiveDir) itself. -->
+      <None Include="@(_AppleToolsFile)" Pack="true" PackagePath="tools/" />
+    </ItemGroup>
+  </Target>
+
+</Project>

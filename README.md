@@ -40,12 +40,35 @@ Those targets live in [AotAnywhere](https://github.com/StuDevLabs/AotAnywhere)
 (`StuDev.AotAnywhere.Apple`), which is why the environment variables and messages still carry the
 `AOTANYWHERE_` / `AotAnywhere:` prefix.
 
+## Package
+
+The `Majorsilence.AppleTools` NuGet package carries the tool, the launcher sources and the linker
+stubs, and no build logic. Its build props tell the consuming targets where they are:
+
+| Property | Points at |
+| --- | --- |
+| `MajorsilenceAppleToolsDir` | `tools/`, holding `Majorsilence.AppleTools.dll` |
+| `MajorsilenceAppleToolsLauncherDir` | `tools/launcher/`, the C sources to compile with zig |
+| `MajorsilenceAppleToolsSysroot` | `sysroot`, the iOS linker stubs |
+
+`StuDev.AotAnywhere.Apple` depends on it. To pack locally:
+
+```sh
+dotnet pack src/Majorsilence.AppleTools.Package/Majorsilence.AppleTools.nuproj -c Release -p:Version=0.1.0-dev
+```
+
+The package goes to `artifacts/`. Pushing a tag `v<version>` publishes it to nuget.org
+(`.github/workflows/publish.yml`).
+
 ## Build and test
 
 ```sh
 dotnet build Majorsilence.AppleTools.slnx -c Release
 dotnet run --project tests/Majorsilence.AppleTools.Tests -c Release
 ```
+
+`eng/generate-apple-ios-sysroot.cs` regenerates `src/sysroot` (any host, with zig on `PATH` or
+`--zig <path>`); CI fails when the committed stubs differ from its output.
 
 ## License
 
