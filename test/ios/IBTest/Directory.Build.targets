@@ -1,0 +1,7 @@
+<Project>
+  <!-- The app builds through the MSBuild targets that put these tools on PATH; they live in
+       AotAnywhere (src/Apple/StuDev.AotAnywhere.Apple.targets). Point AotAnywhereAppleTargets at
+       that file, and AotAnywhereAppleToolsDir at this repository's published tool:
+         dotnet publish src/Majorsilence.AppleTools -c Release -->
+  <Import Project="$(AotAnywhereAppleTargets)" Condition="'$(AotAnywhereAppleTargets)' != ''" />
+</Project>

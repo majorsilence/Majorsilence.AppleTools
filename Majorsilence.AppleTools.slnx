@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Majorsilence.AppleTools/Majorsilence.AppleTools.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Majorsilence.AppleTools.Tests/Majorsilence.AppleTools.Tests.csproj" />
+  </Folder>
+</Solution>
