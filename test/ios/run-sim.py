@@ -5,6 +5,8 @@
 
 Each run launches the app with `--storyboard <name>`, streams its console, and passes when the
 app logs "IBTEST <name> ok" (lower-cased) within the timeout; "IBTEST FAIL" or a timeout fails.
+A launch that logs nothing at all (the first launch on a freshly booted simulator sometimes
+doesn't start in time) is retried once; one that ran and failed is not.
 """
 import subprocess, sys, threading, time
 
@@ -28,7 +30,15 @@ def run(device, storyboard):
     p.kill()
     log = [l for l in lines if "IBTEST" in l or "xception" in l]
     print("\n".join(f"  {l[-200:]}" for l in log))
-    return any(f"IBTEST {storyboard.lower()} ok" in l for l in log) and not any("IBTEST FAIL" in l for l in log)
+    ok = any(f"IBTEST {storyboard.lower()} ok" in l for l in log) and not any("IBTEST FAIL" in l for l in log)
+    return ok, any("IBTEST" in l for l in log)
+
+def run_with_retry(device, storyboard):
+    ok, started = run(device, storyboard)
+    if not ok and not started:
+        print("  (no output from the app: launching once more)")
+        ok, _ = run(device, storyboard)
+    return ok
 
 def main():
     device, app, storyboards = sys.argv[1], sys.argv[2], sys.argv[3:] or ["Showcase", "Controls", "Tabbed", "Assets", "Gaps", "More"]
@@ -36,7 +46,7 @@ def main():
     failed = []
     for sb in storyboards:
         print(f"== {sb}")
-        if not run(device, sb):
+        if not run_with_retry(device, sb):
             failed.append(sb)
     if failed:
         print("FAILED: " + ", ".join(failed))

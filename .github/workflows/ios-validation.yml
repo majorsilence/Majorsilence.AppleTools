@@ -80,6 +80,14 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      # Runner images can carry a newer SDK (.NET 11 on macOS), which `dotnet` would pick over the
+      # 10.0 installed above; the iOS workload is installed for the 10.0 band, so pin the SDK.
+      - name: Use the .NET 10 SDK
+        run: |
+          jq '. + { sdk: { version: "10.0.100", rollForward: "latestFeature" } }' global.json > global.json.new
+          mv global.json.new global.json
+          dotnet --version
+
       - name: Build the tools
         run: dotnet build Majorsilence.AppleTools.slnx -c Release
 
