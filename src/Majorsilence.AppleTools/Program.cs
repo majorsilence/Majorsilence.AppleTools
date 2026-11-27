@@ -6,7 +6,10 @@ using Majorsilence.AppleTools;
 try
 {
     if (args.Length == 0)
-        throw new AppleToolException("usage: Majorsilence.AppleTools <tool> [args...]");
+    {
+        Console.Error.WriteLine(Tools.Help);
+        return 1;
+    }
     return Tools.Run(args[0], args.Skip(1).ToList());
 }
 catch (AppleToolException e)
@@ -17,8 +20,41 @@ catch (AppleToolException e)
 
 static class Tools
 {
+    public const string Help = """
+        usage: apple-tools <command> [options]
+
+        Setting up a machine:
+          doctor [--p12 <file> [--password-file <file>]] [--profile <file.mobileprovision>] [--bundle-id <id>]
+                 [--zig <path>] [--dotnet <path>]
+              Check this machine for iOS builds: the .NET SDK, the iOS workload, zig, and the
+              signing certificate and provisioning profile if given. Exits 1 if anything fails.
+          install-workload [<iOS workload version> | latest] [--dotnet <path>]
+              Install the iOS workload's packs into the .NET install (on Linux, where
+              `dotnet workload install ios` refuses to run; works on any host).
+
+        Signing for devices:
+          signing-request --name <your name> --email <Apple ID e-mail> --key <out.key.pem> --csr <out.certSigningRequest>
+                          [--country <XX>] [--key-password-file <file>]
+              Make a private key and a certificate signing request to upload at
+              developer.apple.com (Certificates > + > Apple Development).
+          signing-import --key <key.pem> --cert <development.cer> --out <dev.p12> [--password-file <file>]
+                         [--key-password-file <file>] [--chain <AppleWWDRCA.cer>]...
+              Combine the certificate the portal issued with its key into the .p12 builds sign with.
+          profile-dump <file.mobileprovision> [--p12 <file> [--password-file <file>]] [--bundle-id <id>]
+              Show what a provisioning profile covers, and check a certificate and bundle ID against it.
+
+        Builds run the Xcode stand-ins (xcrun, clang, codesign, ibtool, actool, ...) through wrappers
+        named after them; see https://github.com/majorsilence/Majorsilence.AppleTools.
+        """;
+
     public static int Run(string tool, List<string> args) => tool switch
     {
+        "help" or "--help" or "-h" or "-?" => Print(Help),
+        "doctor" => DoctorTool(args),
+        "install-workload" => InstallWorkload(args),
+        "signing-request" => SigningRequestTool(args),
+        "signing-import" => SigningImportTool(args),
+        "profile-dump" => ProfileDump(args),
         "xcrun" => Xcrun(args),
         "clang" or "clang++" => Clang(tool, args),
         "install_name_tool" => InstallNameTool(args),
@@ -388,17 +424,7 @@ static class Tools
 
         var identity = SigningIdentities.LoadP12(p12, passwordFile);
         var profile = Provisioning.Load(File.ReadAllBytes(profilePath));
-        var now = DateTime.UtcNow;
-        if (identity.Certificate.NotAfter.ToUniversalTime() < now)
-            throw new AppleToolException($"AotAnywhere: the signing certificate '{identity.CommonName}' expired on {identity.Certificate.NotAfter:yyyy-MM-dd}.");
-        if (profile.Expiration < now)
-            throw new AppleToolException($"AotAnywhere: the provisioning profile '{profile.Name}' expired on {profile.Expiration:yyyy-MM-dd}.");
-        if (profile.Platforms.Count > 0 && !profile.Platforms.Contains("iOS"))
-            throw new AppleToolException($"AotAnywhere: the provisioning profile '{profile.Name}' is for {string.Join(", ", profile.Platforms)}, not iOS.");
-        if (!profile.Allows(identity.Certificate))
-            throw new AppleToolException($"AotAnywhere: the provisioning profile '{profile.Name}' does not include the certificate '{identity.CommonName}' from {p12}. Download a profile that lists it, or export the matching certificate.");
-        string appId = profile.AppIdFor(bundleId)
-            ?? throw new AppleToolException($"AotAnywhere: the provisioning profile '{profile.Name}' (app ID {profile.ApplicationIdentifier}) does not cover the bundle identifier '{bundleId}'.");
+        string appId = profile.CheckSigning(identity, p12, bundleId, DateTime.UtcNow)!;
 
         Directory.CreateDirectory(outDir);
         string copy = Path.Combine(Path.GetFullPath(outDir), profile.Uuid + ".mobileprovision");
@@ -406,6 +432,159 @@ static class Tools
         // One line on stdout only (the targets parse it); nothing on stderr.
         return Print(string.Join('|', identity.Certificate.Thumbprint, Path.ChangeExtension(copy, null), appId, profile.DistributionType, identity.CommonName, profile.Name));
     }
+
+    // Options of the form --name <value>, each at most once; anything else is an error.
+    static Dictionary<string, string> Options(string command, List<string> args, string[] known, List<string>? positional = null, string[]? repeatable = null, List<(string, string)>? repeated = null)
+    {
+        var values = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (int i = 0; i < args.Count; i++)
+        {
+            string a = args[i];
+            if (repeatable?.Contains(a) == true)
+                repeated!.Add((a, NextArg(args, ref i, a)));
+            else if (known.Contains(a))
+            {
+                if (!values.TryAdd(a, NextArg(args, ref i, a)))
+                    throw new AppleToolException($"AotAnywhere: {command}: '{a}' was given twice.");
+            }
+            else if (positional is not null && !a.StartsWith('-'))
+                positional.Add(a);
+            else
+                throw new AppleToolException($"AotAnywhere: {command}: unknown argument '{a}'. See `apple-tools help`.");
+        }
+        return values;
+    }
+
+    static string Required(Dictionary<string, string> o, string name, string command) =>
+        o.TryGetValue(name, out var v) ? v : throw new AppleToolException($"AotAnywhere: {command} needs {name}. See `apple-tools help`.");
+
+    static int DoctorTool(List<string> args)
+    {
+        var o = Options("doctor", args, ["--p12", "--password-file", "--profile", "--bundle-id", "--zig", "--dotnet"]);
+        var findings = Doctor.Run(new Doctor.Options
+        {
+            P12 = o.GetValueOrDefault("--p12"),
+            P12PasswordFile = o.GetValueOrDefault("--password-file"),
+            Profile = o.GetValueOrDefault("--profile"),
+            BundleId = o.GetValueOrDefault("--bundle-id"),
+            Zig = o.GetValueOrDefault("--zig"),
+            Dotnet = o.GetValueOrDefault("--dotnet") ?? DotnetInstall.DefaultHost(),
+        });
+        Console.WriteLine(Doctor.Format(findings));
+        int failures = findings.Count(f => f.Status == Doctor.Status.Fail);
+        int warnings = findings.Count(f => f.Status == Doctor.Status.Warn);
+        Console.WriteLine(failures == 0
+            ? $"Ready{(warnings > 0 ? $", with {warnings} warning(s)" : "")}."
+            : $"{failures} problem(s) to fix before building.");
+        return failures == 0 ? 0 : 1;
+    }
+
+    static int InstallWorkload(List<string> args)
+    {
+        var positional = new List<string>();
+        var o = Options("install-workload", args, ["--dotnet"], positional);
+        if (positional.Count > 1)
+            throw new AppleToolException("AotAnywhere: install-workload takes one version (e.g. 26.5.10318, or latest).");
+        return WorkloadInstaller.RunAsync(positional.FirstOrDefault(), o.GetValueOrDefault("--dotnet") ?? DotnetInstall.DefaultHost(), Console.Out).GetAwaiter().GetResult();
+    }
+
+    static int SigningRequestTool(List<string> args)
+    {
+        const string command = "signing-request";
+        var o = Options(command, args, ["--name", "--email", "--country", "--key", "--csr", "--key-password-file"]);
+        string keyPath = Required(o, "--key", command), csrPath = Required(o, "--csr", command);
+        foreach (var path in new[] { keyPath, csrPath })
+            if (File.Exists(path))
+                throw new AppleToolException($"AotAnywhere: '{path}' already exists; not overwriting it.");
+        string? keyPassword = o.TryGetValue("--key-password-file", out var kp) ? SigningRequests.ReadPassword(kp) : null;
+        var (key, csr) = SigningRequests.Create(Required(o, "--name", command), Required(o, "--email", command), o.GetValueOrDefault("--country"), keyPassword);
+        SigningRequests.WritePrivateFile(keyPath, System.Text.Encoding.ASCII.GetBytes(key));
+        File.WriteAllText(csrPath, csr);
+        Console.WriteLine($"""
+            Wrote the private key to {keyPath}{(keyPassword is null ? " (unencrypted: keep it private, or pass --key-password-file)" : " (encrypted)")}
+            and the certificate signing request to {csrPath}.
+
+            Next:
+              1. At https://developer.apple.com/account/resources/certificates/add choose
+                 "Apple Development", upload {Path.GetFileName(csrPath)} and download the certificate (.cer).
+              2. apple-tools signing-import --key {keyPath} --cert <downloaded .cer> --out dev.p12 --password-file <file>
+            """);
+        return 0;
+    }
+
+    static int SigningImportTool(List<string> args)
+    {
+        const string command = "signing-import";
+        var chain = new List<(string, string)>();
+        var o = Options(command, args, ["--key", "--cert", "--out", "--password-file", "--key-password-file"], repeatable: ["--chain"], repeated: chain);
+        string outPath = Required(o, "--out", command);
+        string? keyPassword = o.TryGetValue("--key-password-file", out var kp) ? SigningRequests.ReadPassword(kp) : null;
+        string password = o.TryGetValue("--password-file", out var pf) ? SigningRequests.ReadPassword(pf) : "";
+        byte[] p12 = SigningRequests.CreateP12(File.ReadAllText(Required(o, "--key", command)), keyPassword,
+            File.ReadAllBytes(Required(o, "--cert", command)), chain.Select(c => File.ReadAllBytes(c.Item2)), password);
+        SigningRequests.WritePrivateFile(outPath, p12);
+        // Read it back the way the build will.
+        var identity = SigningIdentities.LoadP12(outPath, o.GetValueOrDefault("--password-file"));
+        Console.WriteLine($"Wrote {outPath}: '{identity.CommonName}', team {identity.TeamId}, valid until {identity.Certificate.NotAfter:yyyy-MM-dd}.");
+        Console.WriteLine($"Build with -p:AotAnywhereSignP12File={outPath}{(password.Length > 0 ? $" -p:AotAnywhereSignP12PasswordFile={o["--password-file"]}" : "")} -p:AotAnywhereProvisioningProfile=<profile>.");
+        if (password.Length == 0)
+            Console.WriteLine("The .p12 has no password; pass --password-file to set one.");
+        return 0;
+    }
+
+    static int ProfileDump(List<string> args)
+    {
+        const string command = "profile-dump";
+        var positional = new List<string>();
+        var o = Options(command, args, ["--p12", "--password-file", "--bundle-id"], positional);
+        if (positional.Count != 1)
+            throw new AppleToolException("AotAnywhere: profile-dump takes one .mobileprovision file. See `apple-tools help`.");
+        var profile = Provisioning.Load(File.ReadAllBytes(positional[0]));
+        Console.WriteLine(DescribeProfile(profile));
+        if (!o.TryGetValue("--p12", out var p12))
+        {
+            if (o.TryGetValue("--bundle-id", out var id))
+                Console.WriteLine(profile.AppIdFor(id) is string appId ? $"Covers {id} as {appId}." : $"Does not cover {id}.");
+            return 0;
+        }
+        var identity = SigningIdentities.LoadP12(p12, o.GetValueOrDefault("--password-file"));
+        string? covered = profile.CheckSigning(identity, p12, o.GetValueOrDefault("--bundle-id"), DateTime.UtcNow);
+        Console.WriteLine($"'{identity.CommonName}' from {p12} can sign with this profile{(covered is null ? "" : $", for {o["--bundle-id"]} as {covered}")}.");
+        return 0;
+    }
+
+    public static string DescribeProfile(Provisioning p)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Name:          {p.Name}");
+        sb.AppendLine($"UUID:          {p.Uuid}");
+        sb.AppendLine($"Type:          {p.DistributionType}");
+        sb.AppendLine($"Team:          {(p.TeamName.Length > 0 ? $"{p.TeamName} ({p.TeamId})" : p.TeamId)}");
+        sb.AppendLine($"App ID:        {p.ApplicationIdentifier}");
+        sb.AppendLine($"Platforms:     {(p.Platforms.Count > 0 ? string.Join(", ", p.Platforms) : "(not listed)")}");
+        if (p.CreationDate is DateTime created)
+            sb.AppendLine($"Created:       {created:yyyy-MM-dd}");
+        sb.AppendLine($"Expires:       {(p.Expiration == DateTime.MaxValue ? "(not listed)" : $"{p.Expiration:yyyy-MM-dd}{(p.Expiration < DateTime.UtcNow ? "  EXPIRED" : "")}")}");
+        sb.AppendLine($"Certificates:  {p.DeveloperCertificates.Count}");
+        foreach (var c in p.DeveloperCertificates)
+            sb.AppendLine($"  {c.GetNameInfo(System.Security.Cryptography.X509Certificates.X509NameType.SimpleName, false)}  SHA-1 {c.Thumbprint}  until {c.NotAfter:yyyy-MM-dd}");
+        sb.AppendLine($"Devices:       {(p.Devices.Count > 0 ? p.Devices.Count.ToString() : p.DistributionType == "InHouse" ? "all (enterprise)" : "none")}");
+        foreach (var d in p.Devices)
+            sb.AppendLine($"  {d}");
+        sb.AppendLine($"Entitlements:  {p.Entitlements.Count}");
+        foreach (var (key, value) in p.Entitlements.OrderBy(e => e.Key, StringComparer.Ordinal))
+            sb.AppendLine($"  {key} = {EntitlementValue(value)}");
+        return sb.ToString().TrimEnd();
+    }
+
+    static string EntitlementValue(object value) => value switch
+    {
+        bool b => b ? "true" : "false",
+        string s => s,
+        List<object> l => "[" + string.Join(", ", l.Select(EntitlementValue)) + "]",
+        Dictionary<string, object> d => "{" + string.Join(", ", d.Select(e => $"{e.Key}: {EntitlementValue(e.Value)}")) + "}",
+        _ => value.ToString() ?? "",
+    };
 
     // ibtool [--errors --warnings --notices --output-format xml1 ...] (--compilation-directory <dir> | --compile <path>) <input>...
     // Prints the result plist the workload's IBTool task parses.

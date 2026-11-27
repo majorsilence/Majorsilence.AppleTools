@@ -108,7 +108,16 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Pack
-        run: dotnet pack src/Majorsilence.AppleTools.Package/Majorsilence.AppleTools.nuproj -c Release -p:Version=0.0.0-ci.${{ github.run_number }}
+        run: |
+          dotnet pack src/Majorsilence.AppleTools.Package/Majorsilence.AppleTools.nuproj -c Release -p:Version=0.0.0-ci.${{ github.run_number }}
+          dotnet pack src/Majorsilence.AppleTools.Cli/Majorsilence.AppleTools.Cli.csproj -c Release -p:Version=0.0.0-ci.${{ github.run_number }}
+
+      # The .NET tool installs and runs as users get it.
+      - name: Install and run apple-tools
+        run: |
+          dotnet tool install --tool-path "$RUNNER_TEMP/tools" --add-source artifacts Majorsilence.AppleTools.Cli --version 0.0.0-ci.${{ github.run_number }}
+          "$RUNNER_TEMP/tools/apple-tools" help
+          "$RUNNER_TEMP/tools/apple-tools" doctor || true
 
       - name: Upload package
         uses: actions/upload-artifact@v7

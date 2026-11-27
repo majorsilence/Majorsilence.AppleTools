@@ -23,6 +23,11 @@ public sealed class Provisioning
     public required IReadOnlyList<X509Certificate2> DeveloperCertificates { get; init; }
     public required IReadOnlyList<string> Platforms { get; init; }
     public required string DistributionType { get; init; }
+    public string TeamName { get; init; } = "";
+    public DateTime? CreationDate { get; init; }
+    /// <summary>The device UDIDs a development or ad hoc profile is limited to; empty otherwise.</summary>
+    public IReadOnlyList<string> Devices { get; init; } = [];
+    public IReadOnlyDictionary<string, object> Entitlements { get; init; } = new Dictionary<string, object>();
 
     public static Provisioning Load(byte[] data)
     {
@@ -66,7 +71,33 @@ public sealed class Provisioning
             DeveloperCertificates = L("DeveloperCertificates").OfType<byte[]>().Select(b => new X509Certificate2(b)).ToList(),
             Platforms = L("Platform").OfType<string>().ToList(),
             DistributionType = type,
+            TeamName = plist.TryGetValue("TeamName", out var tn) && tn is string t ? t : "",
+            CreationDate = plist.TryGetValue("CreationDate", out var c) && c is DateTime cd ? cd : null,
+            Devices = L("ProvisionedDevices").OfType<string>().ToList(),
+            Entitlements = entitlements,
         };
+    }
+
+    /// <summary>
+    /// Checks that <paramref name="identity"/> can sign with this profile: neither has expired, the
+    /// profile is for iOS and lists the certificate, and (when given) it covers
+    /// <paramref name="bundleId"/>. Returns the app ID for the bundle ID (null without one); throws
+    /// <see cref="AppleToolException"/> with what to fix otherwise.
+    /// </summary>
+    public string? CheckSigning(SigningIdentity identity, string identitySource, string? bundleId, DateTime utcNow)
+    {
+        if (identity.Certificate.NotAfter.ToUniversalTime() < utcNow)
+            throw new AppleToolException($"AotAnywhere: the signing certificate '{identity.CommonName}' expired on {identity.Certificate.NotAfter:yyyy-MM-dd}.");
+        if (Expiration < utcNow)
+            throw new AppleToolException($"AotAnywhere: the provisioning profile '{Name}' expired on {Expiration:yyyy-MM-dd}.");
+        if (Platforms.Count > 0 && !Platforms.Contains("iOS"))
+            throw new AppleToolException($"AotAnywhere: the provisioning profile '{Name}' is for {string.Join(", ", Platforms)}, not iOS.");
+        if (!Allows(identity.Certificate))
+            throw new AppleToolException($"AotAnywhere: the provisioning profile '{Name}' does not include the certificate '{identity.CommonName}' from {identitySource}. Download a profile that lists it, or export the matching certificate.");
+        if (bundleId is null)
+            return null;
+        return AppIdFor(bundleId)
+            ?? throw new AppleToolException($"AotAnywhere: the provisioning profile '{Name}' (app ID {ApplicationIdentifier}) does not cover the bundle identifier '{bundleId}'.");
     }
 
     /// <summary>

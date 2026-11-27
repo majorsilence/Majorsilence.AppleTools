@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The same tool as src/Majorsilence.AppleTools, packed as a .NET tool for the commands people
+       run themselves (doctor, install-workload, signing-request, signing-import, profile-dump):
+
+         dotnet tool install -g Majorsilence.AppleTools.Cli
+         apple-tools doctor
+
+       Compiles that project's sources rather than referencing it, so the tool package is one
+       self-contained assembly. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RollForward>LatestMajor</RollForward>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>Majorsilence.AppleTools</RootNamespace>
+
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>apple-tools</ToolCommandName>
+    <PackageId>Majorsilence.AppleTools.Cli</PackageId>
+    <Version Condition="'$(Version)' == ''">0.1.0-dev</Version>
+    <Authors>Peter Gill</Authors>
+    <Company>Majorsilence</Company>
+    <Copyright>Copyright (C) 2026 Peter Gill</Copyright>
+    <Description>apple-tools: set up Linux, Windows and macOS machines to build .NET iOS apps without Xcode. Checks the machine (doctor), installs the iOS workload on any host, makes the certificate signing request and .p12 for device signing without a Mac, and shows what a provisioning profile covers. For local development builds, not App Store distribution.</Description>
+    <PackageProjectUrl>https://github.com/majorsilence/Majorsilence.AppleTools</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/majorsilence/Majorsilence.AppleTools</RepositoryUrl>
+    <PackageLicenseExpression>MIT OR Apache-2.0 OR BSD-3-Clause</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>ios;xcode;codesign;provisioning;dotnet-tool</PackageTags>
+    <PackageOutputPath Condition="'$(PackageOutputPath)' == ''">$(MSBuildThisFileDirectory)../../artifacts/</PackageOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../Majorsilence.AppleTools/**/*.cs" Exclude="../Majorsilence.AppleTools/obj/**;../Majorsilence.AppleTools/bin/**" />
+    <None Include="../../README.md;../../LICENSE;../../LICENSE-MIT;../../LICENSE-APACHE;../../LICENSE-BSD;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Keep in step with src/Majorsilence.AppleTools (8.0.x for net8.0; see the note there). -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
+  </ItemGroup>
+
+</Project>

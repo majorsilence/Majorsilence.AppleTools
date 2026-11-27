@@ -5,18 +5,38 @@ so iOS apps can be built on Linux, Windows and macOS without Xcode or the Apple 
 
 These builds are for local development only, not App Store or TestFlight distribution.
 
+**Setting up a machine?** Start with [docs/getting-started.md](docs/getting-started.md):
+
+```sh
+dotnet tool install -g Majorsilence.AppleTools.Cli
+apple-tools doctor
+```
+
 ## What is here
 
 | Path | Contents |
 | --- | --- |
 | `src/Majorsilence.AppleTools` | One multi-tool, run as `dotnet Majorsilence.AppleTools.dll <tool> [args...]` |
+| `src/Majorsilence.AppleTools.Cli` | The same sources packed as the `apple-tools` .NET tool |
 | `src/launcher` | C sources compiled with zig on the build host: the Windows wrapper launcher, the Windows `libc.dll` shim and the Linux stand-in for the macOS C library |
 | `src/sysroot` | Generated iOS linker stubs (`.tbd`), made from open-source inputs only |
 | `eng/generate-apple-ios-sysroot.cs` | Regenerates `src/sysroot` |
 | `tests/Majorsilence.AppleTools.Tests` | Unit tests |
 | `test/ios` | The IBTest app (storyboards and an asset catalog, also used as unit test fixtures) and simulator scripts |
 
-## Tools
+## Commands
+
+For people setting up a machine (`apple-tools <command>`; `apple-tools help` lists the options):
+
+| Command | What it does |
+| --- | --- |
+| `doctor` | Checks the .NET SDK, the iOS workload, zig, and optionally a `.p12`, provisioning profile and bundle ID |
+| `install-workload` | Installs the iOS workload's packs on any host, including Linux |
+| `signing-request` | Makes a private key and certificate signing request for the Apple Developer portal |
+| `signing-import` | Combines the portal's certificate with that key into the `.p12` builds sign with |
+| `profile-dump` | Shows what a provisioning profile covers, and checks a certificate and bundle ID against it |
+
+The Xcode stand-ins builds run:
 
 | Tool | What it does |
 | --- | --- |
@@ -40,7 +60,12 @@ Those targets live in [AotAnywhere](https://github.com/StuDevLabs/AotAnywhere)
 (`StuDev.AotAnywhere.Apple`), which is why the environment variables and messages still carry the
 `AOTANYWHERE_` / `AotAnywhere:` prefix.
 
-## Package
+## Packages
+
+| Package | For |
+| --- | --- |
+| `Majorsilence.AppleTools.Cli` | The `apple-tools` .NET tool (`dotnet tool install -g`) |
+| `Majorsilence.AppleTools` | Builds: the tool, launcher sources and linker stubs, consumed by MSBuild targets |
 
 The `Majorsilence.AppleTools` NuGet package carries the tool, the launcher sources and the linker
 stubs, and no build logic. Its build props tell the consuming targets where they are:
@@ -55,9 +80,10 @@ stubs, and no build logic. Its build props tell the consuming targets where they
 
 ```sh
 dotnet pack src/Majorsilence.AppleTools.Package/Majorsilence.AppleTools.nuproj -c Release -p:Version=0.1.0-dev
+dotnet pack src/Majorsilence.AppleTools.Cli -c Release -p:Version=0.1.0-dev
 ```
 
-The package goes to `artifacts/`. Pushing a tag `v<version>` publishes it to nuget.org
+The packages go to `artifacts/`. Pushing a tag `v<version>` publishes both to nuget.org
 (`.github/workflows/publish.yml`).
 
 ## Build and test

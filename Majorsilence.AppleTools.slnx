@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Majorsilence.AppleTools/Majorsilence.AppleTools.csproj" />
+    <Project Path="src/Majorsilence.AppleTools.Cli/Majorsilence.AppleTools.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Majorsilence.AppleTools.Tests/Majorsilence.AppleTools.Tests.csproj" />
