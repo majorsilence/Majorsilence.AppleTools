@@ -70,10 +70,9 @@ public static class BundleSigner
                 continue;
             if (new FileInfo(full).LinkTarget is not null)
                 throw new AppleToolException($"apple-tools: symbolic links in bundles are not supported yet ('{rel}').");
-            // Nested frameworks (signed beforehand, by the workload's own per-framework codesign
-            // calls) are sealed file by file as resources, as codesign does for iOS bundles.
-            if (rel.Split('/').SkipLast(1).Any(d => d.EndsWith(".appex", StringComparison.Ordinal)))
-                throw new AppleToolException($"apple-tools: bundles with app extensions are not supported off-Mac yet ('{rel}').");
+            // Nested code - frameworks and app extensions (PlugIns/*.appex), each signed beforehand
+            // by the workload's own codesign call for it - is sealed file by file as resources, as
+            // codesign does for iOS bundles.
 
             byte[] content = File.ReadAllBytes(full);
 

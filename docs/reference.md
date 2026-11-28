@@ -164,6 +164,10 @@ elsewhere.
   and transforms; text, gradients, images and clipping in them are errors, as
   are template rendering, references to system colours, other colour spaces,
   high-contrast variants and other asset types.
+- **App extensions:** extension projects (`<IsAppExtension>true</IsAppExtension>`, referenced
+  with `<ProjectReference ... IsAppExtension="true" />`) are built, embedded under `PlugIns/` and
+  signed, each with its own provisioning profile and application identifier on device builds; the
+  app seals them as codesign does. CI builds IBTest with a share extension (`test/ios/ShareExt`).
 - **Universal simulator apps:** several RuntimeIdentifiers
   (`<RuntimeIdentifiers>iossimulator-arm64;iossimulator-x64</RuntimeIdentifiers>`) build each
   architecture and join them with the package's `lipo`, laid out as Apple's lipo does; each

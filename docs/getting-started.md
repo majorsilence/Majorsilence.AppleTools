@@ -141,6 +141,5 @@ iTunes or the Apple Devices app installs.
 ## What isn't supported
 
 Metal shaders, Core ML models, SceneKit assets, texture atlases and `.dSYM` bundles need Apple's
-own compilers; a project that uses them stops with an error naming the item. App extensions
-can't be signed yet. The [reference](reference.md#whats-covered) lists what the storyboard and
+own compilers; a project that uses them stops with an error naming the item. The [reference](reference.md#whats-covered) lists what the storyboard and
 asset catalog compilers cover.

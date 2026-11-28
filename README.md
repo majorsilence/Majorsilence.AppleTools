@@ -45,7 +45,7 @@ The Xcode stand-ins builds run:
 | `xcrun` | Dispatches to the tools below |
 | `clang`, `clang++` | Translates the workload's clang command lines and runs `zig cc` |
 | `install_name_tool` | Rewrites Mach-O install names |
-| `codesign` | Ad-hoc and certificate signing, including nested frameworks and universal binaries |
+| `codesign` | Ad-hoc and certificate signing, including nested frameworks, app extensions and universal binaries; ad hoc signatures are byte-identical to Apple's codesign |
 | `signing-identity` | Reads a `.p12` and provisioning profile, with no Keychain |
 | `ibtool` | Compiles storyboards and xibs to nibs |
 | `actool` | Compiles asset catalogs to `Assets.car` |

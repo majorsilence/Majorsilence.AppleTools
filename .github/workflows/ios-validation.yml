@@ -241,6 +241,10 @@ jobs:
               [ -e "$app/$f" ] || { echo "FAIL simulator app has no $f"; bad=1; }
             done
             python3 test/ios/run-sim.py "${{ steps.sim.outputs.udid }}" "$app" || bad=1
+            # The embedded share extension: present, and registered by iOS once the app is installed.
+            [ -f "$app/PlugIns/ShareExt.appex/ShareExt" ] || { echo "FAIL simulator app has no share extension"; bad=1; }
+            xcrun simctl spawn "${{ steps.sim.outputs.udid }}" pluginkit -m -i com.companyname.ibtest.share | grep -q com.companyname.ibtest.share \
+              || { echo "FAIL iOS did not register the share extension"; bad=1; }
 
             # Device .ipa: modes, profile and identity. The test identity is self-signed, so
             # codesign reports the signature valid but not the designated requirement.
@@ -254,6 +258,11 @@ jobs:
             echo "$verify"
             echo "$verify" | grep -q 'valid on disk' || { echo "FAIL device signature"; bad=1; }
             codesign -dvv "$dev" 2>&1 | grep -q 'Authority=Apple Development: AppleTools CI' || { echo "FAIL device signer"; bad=1; }
+            # The extension: its own profile and signature, and its own application identifier.
+            appex="$dev/PlugIns/ShareExt.appex"
+            [ -f "$appex/embedded.mobileprovision" ] || { echo "FAIL the extension has no embedded.mobileprovision"; bad=1; }
+            codesign --verify --strict -vv "$appex" 2>&1 | grep -q 'valid on disk' || { echo "FAIL extension signature"; bad=1; }
+            codesign -d --entitlements :- "$appex" 2>/dev/null | grep -q 'ABCDE12345.com.companyname.ibtest.share' || { echo "FAIL extension application-identifier"; bad=1; }
 
             # Universal simulator app (Linux and Windows 27.0 builds): both architectures in every
             # Mach-O, a valid signature, and the arm64 slice runs.

@@ -1,11 +1,12 @@
 <Project>
-  <!-- Build against this repository's sources rather than a packed Majorsilence.AppleTools: the
+  <!-- For the projects under test/ios (IBTest and its ShareExt extension).
+       Build against this repository's sources rather than a packed Majorsilence.AppleTools: the
        package's props and targets from src/, the tool from its build output (build it first:
        `dotnet build src/Majorsilence.AppleTools -c Release`), the launcher sources and the link
        stubs from src/. To test a packed package instead, delete this file and add
-       <Sdk Name="Majorsilence.AppleTools" Version="..." /> to IBTest.csproj. -->
+       <Sdk Name="Majorsilence.AppleTools" Version="..." /> to IBTest.csproj and ShareExt.csproj. -->
   <PropertyGroup>
-    <_AppleToolsRepo>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..', '..'))</_AppleToolsRepo>
+    <_AppleToolsRepo>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</_AppleToolsRepo>
     <AppleToolsDir Condition="'$(AppleToolsDir)' == ''">$(_AppleToolsRepo)src/Majorsilence.AppleTools/bin/Release/net8.0/</AppleToolsDir>
     <AppleToolsLauncherDir Condition="'$(AppleToolsLauncherDir)' == ''">$(_AppleToolsRepo)src/launcher/</AppleToolsLauncherDir>
     <AppleToolsSysroot Condition="'$(AppleToolsSysroot)' == ''">$(_AppleToolsRepo)src/sysroot</AppleToolsSysroot>
