@@ -350,7 +350,7 @@ static class Tools
     // the Apple package's targets point APPLETOOLS_SIGN_P12 at (there is no keychain off-Mac).
     static int Codesign(List<string> args)
     {
-        string? identity = null, entitlementsFile = null;
+        string? identity = null, entitlementsFile = null, identifier = null;
         var paths = new List<string>();
         for (int i = 0; i < args.Count; i++)
         {
@@ -362,6 +362,9 @@ static class Tools
                     break;
                 case "--entitlements":
                     entitlementsFile = NextArg(args, ref i, a);
+                    break;
+                case "-i" or "--identifier":
+                    identifier = NextArg(args, ref i, a);
                     break;
                 // Paths to keychain / codesign_allocate: meaningless here.
                 case "--keychain" or "--allocate" or "--options" or "-o":
@@ -392,7 +395,8 @@ static class Tools
             }
             else
             {
-                var signed = MachoSigner.Sign(File.ReadAllBytes(full), new SignOptions(Path.GetFileNameWithoutExtension(full), signer, entitlements));
+                byte[] macho = File.ReadAllBytes(full);
+                var signed = MachoSigner.Sign(macho, new SignOptions(identifier ?? MachoSigner.DefaultIdentifier(full, macho), signer, entitlements));
                 File.WriteAllBytes(full, signed);
             }
             Console.Error.WriteLine($"{path}: signed {(signer is null ? "ad-hoc" : "with " + signer.CommonName)}");

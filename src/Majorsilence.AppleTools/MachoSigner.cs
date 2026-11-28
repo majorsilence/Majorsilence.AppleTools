@@ -33,6 +33,7 @@ public static class MachoSigner
     const uint MhExecute = 0x2;
     const uint LcSegment64 = 0x19;
     const uint LcCodeSignature = 0x1d;
+    const uint LcUuid = 0x1b;
 
     const uint CsMagicEmbeddedSignature = 0xfade0cc0;
     const uint CsMagicCodeDirectory = 0xfade0c02;
@@ -60,6 +61,37 @@ public static class MachoSigner
     // codesign's signature reservation: the signature data is padded with this much
     // room (for the CMS blob it cannot size before hashing the header that records it).
     const int SignatureReserve = 18000;
+    // An ad-hoc signature has no CMS to size: codesign reserves 8 bytes beyond it (checked
+    // against Apple's codesign on thin and universal executables and dylibs, 0.4 KB to 50 KB).
+    const int AdhocSignatureReserve = 8;
+
+    /// <summary>
+    /// codesign's identifier for a file signed on its own (no bundle, no -i): the file name
+    /// without its extension, and for an executable also "-" + hex of "UUID" and its LC_UUID
+    /// (of the arm64 slice of a universal one, else the first), so that same-named tools differ.
+    /// </summary>
+    public static string DefaultIdentifier(string path, byte[] macho)
+    {
+        string name = Path.GetFileNameWithoutExtension(path);
+        var slices = Lipo.IsFat(macho) ? Lipo.Slices(macho) : null;
+        byte[] main = slices is null ? macho
+            : (slices.FirstOrDefault(s => Lipo.ArchName(s) == "arm64") ?? slices[0]).Data;
+        if (main.Length < 32 || BinaryPrimitives.ReadUInt32LittleEndian(main) != MhMagic64 || BinaryPrimitives.ReadUInt32LittleEndian(main.AsSpan(12)) != MhExecute)
+            return name;
+        uint ncmds = BinaryPrimitives.ReadUInt32LittleEndian(main.AsSpan(16));
+        int off = 32;
+        for (uint i = 0; i < ncmds && off + 8 <= main.Length; i++)
+        {
+            uint cmd = BinaryPrimitives.ReadUInt32LittleEndian(main.AsSpan(off));
+            uint size = BinaryPrimitives.ReadUInt32LittleEndian(main.AsSpan(off + 4));
+            if (cmd == LcUuid && off + 24 <= main.Length)
+                return name + "-" + Convert.ToHexString("UUID"u8).ToLowerInvariant() + Convert.ToHexString(main, off + 8, 16).ToLowerInvariant();
+            if (size == 0)
+                break;
+            off += (int)size;
+        }
+        return name;
+    }
 
     /// <summary>
     /// Signs a thin Mach-O, or each architecture of a universal one (as codesign does: every
@@ -116,11 +148,14 @@ public static class MachoSigner
         }
         blobTypes.Add(SlotSignature);
         int superBlobHeader = 12 + 8 * blobTypes.Count;
-        uint dataSize = Align((uint)(superBlobHeader + nonCmsSize + 8 + SignatureReserve), 16);
+        uint dataSize = Align((uint)(superBlobHeader + nonCmsSize + 8 + (options.Identity is null ? AdhocSignatureReserve : SignatureReserve)), 16);
 
         // Fix the layout first (it is part of the hashed header), then hash.
+        // codesign writes the new signature over the old one in place: what lies beyond the new
+        // signature, inside the area it reserves, keeps the file's previous bytes (zeros where
+        // the file was shorter).
         var output = new byte[codeLimit + dataSize];
-        macho.AsSpan(0, (int)codeLimit).CopyTo(output);
+        macho.AsSpan(0, (int)Math.Min(macho.Length, output.Length)).CopyTo(output);
         BinaryPrimitives.WriteUInt32LittleEndian(output.AsSpan(layout.CodeSignatureCommand + 12), dataSize);
         ulong linkeditFileSize = codeLimit + dataSize - layout.LinkeditFileOffset;
         BinaryPrimitives.WriteUInt64LittleEndian(output.AsSpan(layout.LinkeditCommand + 48), linkeditFileSize);   // filesize

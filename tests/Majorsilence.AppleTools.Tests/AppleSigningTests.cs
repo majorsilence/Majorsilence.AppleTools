@@ -124,7 +124,9 @@ public class AppleSigningTests
         int superBlobLength = (int)BinaryPrimitives.ReadUInt32BigEndian(signed.AsSpan((int)codeLimit + 4));
 
         await Assert.That(signed.Length).IsEqualTo((int)(codeLimit + datasize));
-        await Assert.That((int)datasize).IsEqualTo((superBlobLength + 18000 + 15) / 16 * 16);
+        // Ad hoc: codesign reserves 8 bytes beyond the signature (Xcode 27's codesign, on files
+        // with and without a previous signature); certificate signatures reserve room for the CMS.
+        await Assert.That((int)datasize).IsEqualTo((superBlobLength + 8 + 15) / 16 * 16);
         // Without entitlements or a bundle only the requirements slot is special.
         await Assert.That(BinaryPrimitives.ReadUInt32BigEndian(blobs[0].AsSpan(24))).IsEqualTo(2u);
     }
