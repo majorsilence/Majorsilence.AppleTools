@@ -65,6 +65,8 @@ static class Tools
         "objc-shims" => ObjCShimsTool(args),
         "synthetic-xcode" => SyntheticXcodeTool(args),
         "ditto" => RunDitto(args),
+        // Universal binaries for builds with several RuntimeIdentifiers (arm64 + x86_64 simulator).
+        "lipo" => Lipo.Run(args, Console.Out),
         "derq" => Derq(args),
         "ibtool" => IbTool(args),
         "actool" => AcTool(args),

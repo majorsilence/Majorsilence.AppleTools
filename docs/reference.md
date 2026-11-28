@@ -164,6 +164,10 @@ elsewhere.
   and transforms; text, gradients, images and clipping in them are errors, as
   are template rendering, references to system colours, other colour spaces,
   high-contrast variants and other asset types.
+- **Universal simulator apps:** several RuntimeIdentifiers
+  (`<RuntimeIdentifiers>iossimulator-arm64;iossimulator-x64</RuntimeIdentifiers>`) build each
+  architecture and join them with the package's `lipo`, laid out as Apple's lipo does; each
+  architecture is signed separately, as codesign does.
 - **Not available:** Metal shader compilation, Core ML models, SceneKit assets,
   texture atlases, and `.dSYM` bundles (symbols are stripped at link time).
 - **Swift back-deployment:** Swift code in an app (from a binding's xcframework,

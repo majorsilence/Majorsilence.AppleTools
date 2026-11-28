@@ -121,12 +121,20 @@ jobs:
             -p:AppleToolsSignP12File="$s/dev.p12" -p:AppleToolsSignP12PasswordFile="$s/dev.p12.password" \
             -p:AppleToolsProvisioningProfile="$s/test.mobileprovision"
 
+      # Several RuntimeIdentifiers: the workload builds each, then joins them with lipo (off a Mac, ours).
+      - name: Universal simulator build
+        if: matrix.host != 'macos' && matrix.workload == '27.0.10722'
+        run: dotnet build test/ios/IBTest -c Release -p:_IsPublishing=true -p:AppleToolsForce=true "-p:RuntimeIdentifiers=\"iossimulator-arm64;iossimulator-x64\""
+
       - name: Collect
         run: |
           set -eu
           mkdir -p out
           tar czf out/IBTest-sim.tar.gz -C test/ios/IBTest/bin/Release/net10.0-ios/iossimulator-arm64 IBTest.app
           cp test/ios/IBTest/bin/Release/net10.0-ios/ios-arm64/publish/IBTest.ipa out/
+          if [ -d test/ios/IBTest/bin/Release/net10.0-ios/IBTest.app ]; then
+            tar czf out/IBTest-universal.tar.gz -C test/ios/IBTest/bin/Release/net10.0-ios IBTest.app
+          fi
           echo "${{ matrix.experimental }}" > out/experimental
 
       - uses: actions/upload-artifact@v7
@@ -246,6 +254,19 @@ jobs:
             echo "$verify"
             echo "$verify" | grep -q 'valid on disk' || { echo "FAIL device signature"; bad=1; }
             codesign -dvv "$dev" 2>&1 | grep -q 'Authority=Apple Development: AppleTools CI' || { echo "FAIL device signer"; bad=1; }
+
+            # Universal simulator app (Linux and Windows 27.0 builds): both architectures in every
+            # Mach-O, a valid signature, and the arm64 slice runs.
+            if [ -f "$dir/IBTest-universal.tar.gz" ]; then
+              mkdir -p "$dir/universal" && tar xzf "$dir/IBTest-universal.tar.gz" -C "$dir/universal"
+              uni="$dir/universal/IBTest.app"
+              find "$uni" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O && chmod +x "$1"' _ {} \;
+              for m in "$uni/IBTest" "$uni"/*.dylib; do
+                [ "$(lipo -archs "$m")" = "x86_64 arm64" ] || { echo "FAIL $(basename "$m") is not x86_64 + arm64: $(lipo -archs "$m")"; bad=1; }
+              done
+              codesign --verify --deep --strict "$uni" || { echo "FAIL universal signature"; bad=1; }
+              python3 test/ios/run-sim.py "${{ steps.sim.outputs.udid }}" "$uni" Showcase || bad=1
+            fi
             echo "::endgroup::"
 
             host=${name%%-*}; workload=${name#*-}

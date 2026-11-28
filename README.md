@@ -45,11 +45,12 @@ The Xcode stand-ins builds run:
 | `xcrun` | Dispatches to the tools below |
 | `clang`, `clang++` | Translates the workload's clang command lines and runs `zig cc` |
 | `install_name_tool` | Rewrites Mach-O install names |
-| `codesign` | Ad-hoc and certificate signing, including nested frameworks |
+| `codesign` | Ad-hoc and certificate signing, including nested frameworks and universal binaries |
 | `signing-identity` | Reads a `.p12` and provisioning profile, with no Keychain |
 | `ibtool` | Compiles storyboards and xibs to nibs |
 | `actool` | Compiles asset catalogs to `Assets.car` |
 | `ditto` | Merge copy with symlinks and `--arch` thinning |
+| `lipo` | Creates universal binaries (`-create`, also `-info`, `-archs`, `-thin`) for builds with several RuntimeIdentifiers |
 | `derq` | Converts entitlements to DER |
 | `zip`, `ipa-modes` | Zips an app and fixes Unix modes in an `.ipa` |
 | `synthetic-xcode` | Generates the minimal `Xcode.app` layout the workload checks for |

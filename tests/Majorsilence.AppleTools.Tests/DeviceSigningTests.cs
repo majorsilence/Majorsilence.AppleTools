@@ -18,7 +18,7 @@ public class DeviceSigningTests
 
     // A minimal arm64 MH_EXECUTE with __TEXT (one section), __LINKEDIT ending the file, an
     // optional LC_BUILD_VERSION and an optional LC_CODE_SIGNATURE reservation.
-    static byte[] Executable(uint? platform, bool reserveSignature, int codeSize = 40 * 1024, bool versionMinIPhoneOS = false)
+    internal static byte[] Executable(uint? platform, bool reserveSignature, int codeSize = 40 * 1024, bool versionMinIPhoneOS = false, uint cpuType = 0x0100000c)
     {
         var cmds = new List<byte[]>();
         var text = new byte[72 + 80];
@@ -67,7 +67,7 @@ public class DeviceSigningTests
 
         var data = new byte[codeSize + 0x105];
         BinaryPrimitives.WriteUInt32LittleEndian(data, 0xfeedfacf);
-        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(4), 0x0100000c);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(4), cpuType);
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(12), 2);
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(16), (uint)cmds.Count);
         BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(20), (uint)cmds.Sum(c => c.Length));
@@ -82,7 +82,7 @@ public class DeviceSigningTests
         return data;
     }
 
-    static (uint Offset, uint Size, int Ncmds) Signature(byte[] d)
+    internal static (uint Offset, uint Size, int Ncmds) Signature(byte[] d)
     {
         int ncmds = (int)BinaryPrimitives.ReadUInt32LittleEndian(d.AsSpan(16));
         int off = 32;

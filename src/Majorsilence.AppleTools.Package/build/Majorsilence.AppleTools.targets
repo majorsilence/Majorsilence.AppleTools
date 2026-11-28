@@ -189,7 +189,8 @@
   <ItemGroup Condition="'$(_AppleToolsActive)' == 'true'">
     <!-- zip: the workload packs the .ipa with `zip -r -y` off Windows; ours keeps file modes and
          needs no zip installed. -->
-    <_AppleToolsTool Include="xcrun;clang;clang++;codesign;install_name_tool;strip;dsymutil;mdimport;ditto;zip" />
+    <!-- lipo: universal binaries, for builds with several RuntimeIdentifiers (the workload runs it from PATH). -->
+    <_AppleToolsTool Include="xcrun;clang;clang++;codesign;install_name_tool;strip;dsymutil;mdimport;ditto;zip;lipo" />
     <!-- Windows: MSBuild's Exec runs cmd.exe, which lacks the `command -v` the ILCompiler targets probe xcrun with. -->
     <_AppleToolsTool Include="command" Condition="$([MSBuild]::IsOSPlatform('Windows'))" />
   </ItemGroup>

@@ -23,7 +23,7 @@ public sealed record SignOptions(
     byte[]? CodeResources = null);
 
 /// <summary>
-/// Embeds a code signature into a thin 64-bit Mach-O, laid out as codesign does for iOS:
+/// Embeds a code signature into a 64-bit Mach-O (each slice of a universal one), laid out as codesign does for iOS:
 /// SuperBlob { CodeDirectory (v0x20400, SHA-256, 16 KiB pages), Requirements, Entitlements,
 /// DER Entitlements, CMS } at LC_CODE_SIGNATURE's data offset (reserved by the linker, or added here).
 /// </summary>
@@ -61,7 +61,18 @@ public static class MachoSigner
     // room (for the CMS blob it cannot size before hashing the header that records it).
     const int SignatureReserve = 18000;
 
+    /// <summary>
+    /// Signs a thin Mach-O, or each architecture of a universal one (as codesign does: every
+    /// slice gets its own signature, and the universal file is laid out again for the new sizes).
+    /// </summary>
     public static byte[] Sign(byte[] macho, SignOptions options)
+    {
+        if (Lipo.IsFat(macho))
+            return Lipo.Create(Lipo.Slices(macho).Select(s => s with { Data = SignThin(s.Data, options), Align = Math.Max(s.Align, Lipo.SignedMinimumAlign) }));
+        return SignThin(macho, options);
+    }
+
+    static byte[] SignThin(byte[] macho, SignOptions options)
     {
         macho = AllocateCodeSignature(macho);
         var layout = Layout.Parse(macho);
