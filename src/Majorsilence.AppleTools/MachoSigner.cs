@@ -66,6 +66,49 @@ public static class MachoSigner
     const int AdhocSignatureReserve = 8;
 
     /// <summary>
+    /// The code directory hash (cdhash) of a signed Mach-O: SHA-256 of its code directory, cut to
+    /// 20 bytes - of the arm64 slice of a universal file, else the first. Null when unsigned.
+    /// </summary>
+    public static byte[]? SignedCdHash(byte[] macho)
+    {
+        if (Lipo.IsFat(macho))
+        {
+            var slices = Lipo.Slices(macho);
+            macho = (slices.FirstOrDefault(s => Lipo.ArchName(s) == "arm64") ?? slices[0]).Data;
+        }
+        if (macho.Length < 32 || BinaryPrimitives.ReadUInt32LittleEndian(macho) != MhMagic64)
+            return null;
+        uint ncmds = BinaryPrimitives.ReadUInt32LittleEndian(macho.AsSpan(16));
+        int off = 32;
+        for (uint i = 0; i < ncmds && off + 16 <= macho.Length; i++)
+        {
+            uint cmd = BinaryPrimitives.ReadUInt32LittleEndian(macho.AsSpan(off));
+            uint size = BinaryPrimitives.ReadUInt32LittleEndian(macho.AsSpan(off + 4));
+            if (cmd == LcCodeSignature)
+            {
+                int sig = (int)BinaryPrimitives.ReadUInt32LittleEndian(macho.AsSpan(off + 8));
+                if (sig + 12 > macho.Length || BinaryPrimitives.ReadUInt32BigEndian(macho.AsSpan(sig)) != CsMagicEmbeddedSignature)
+                    return null;
+                uint count = BinaryPrimitives.ReadUInt32BigEndian(macho.AsSpan(sig + 8));
+                for (int b = 0; b < count; b++)
+                {
+                    uint type = BinaryPrimitives.ReadUInt32BigEndian(macho.AsSpan(sig + 12 + 8 * b));
+                    int blob = sig + (int)BinaryPrimitives.ReadUInt32BigEndian(macho.AsSpan(sig + 16 + 8 * b));
+                    if (type != SlotCodeDirectory)
+                        continue;
+                    int length = (int)BinaryPrimitives.ReadUInt32BigEndian(macho.AsSpan(blob + 4));
+                    return CdHash(macho.AsSpan(blob, length).ToArray());
+                }
+                return null;
+            }
+            if (size == 0)
+                break;
+            off += (int)size;
+        }
+        return null;
+    }
+
+    /// <summary>
     /// codesign's identifier for a file signed on its own (no bundle, no -i): the file name
     /// without its extension, and for an executable also "-" + hex of "UUID" and its LC_UUID
     /// (of the arm64 slice of a universal one, else the first), so that same-named tools differ.

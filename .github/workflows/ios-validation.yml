@@ -124,7 +124,8 @@ jobs:
       # Several RuntimeIdentifiers: the workload builds each, then joins them with lipo (off a Mac, ours).
       - name: Universal simulator build
         if: matrix.host != 'macos' && matrix.workload == '27.0.10722'
-        run: dotnet build test/ios/IBTest -c Release -p:_IsPublishing=true -p:AppleToolsForce=true "-p:RuntimeIdentifiers=\"iossimulator-arm64;iossimulator-x64\""
+        # Without the share extension: the workload can't merge per-architecture extensions (see IBTest.csproj).
+        run: dotnet build test/ios/IBTest -c Release -p:_IsPublishing=true -p:AppleToolsForce=true -p:IBTestShareExtension=false "-p:RuntimeIdentifiers=\"iossimulator-arm64;iossimulator-x64\""
 
       - name: Collect
         run: |

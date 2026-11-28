@@ -63,7 +63,7 @@ public static class ClangToZig
             throw new AppleToolException($"apple-tools: unexpected compiler driver '{tool}'.");
 
         string? sdk = null, arch = null, minOS = null;
-        bool simulator = false, compile = false, cxxSource = false, hasLibCxx = false;
+        bool simulator = false, catalyst = false, compile = false, cxxSource = false, hasLibCxx = false;
         var rest = new List<string>();
         var sections = new List<SectionInput>();
 
@@ -77,6 +77,17 @@ public static class ClangToZig
                     continue;
                 case "-arch":
                     arch = Next(args, ref i, a);
+                    continue;
+                // Mac Catalyst names its platform in one triple: -target arm64-apple-ios17.0-macabi.
+                case "-target":
+                    (arch, minOS, simulator, catalyst) = ParseTriple(Next(args, ref i, a));
+                    continue;
+                // Catalyst's iOSSupport frameworks, as -F: zig's linker only searches -F
+                // directories, and when compiling, a directory given both as -F (below, ahead of the
+                // macOS frameworks) and as -iframework is kept only as a system directory, which
+                // clang searches after every -F one - so the macOS MapKit would win over iOSSupport's.
+                case "-iframework":
+                    rest.Add("-F" + Next(args, ref i, a));
                     continue;
                 // zig's linker does not read exported-symbol lists. The workload only
                 // passes one for the executable, whose exports nothing loads by name.
@@ -121,15 +132,16 @@ public static class ClangToZig
         }
 
         if (sdk is null)
-            throw new AppleToolException("apple-tools: the clang command line has no -isysroot, so the iOS SDK is unknown.");
+            throw new AppleToolException("apple-tools: the clang command line has no -isysroot, so the SDK is unknown.");
         if (arch is null)
-            throw new AppleToolException("apple-tools: the clang command line has no -arch.");
+            throw new AppleToolException("apple-tools: the clang command line has no -arch or -target.");
         if (minOS is null)
-            throw new AppleToolException("apple-tools: the clang command line has no -m<platform>-version-min=, so the deployment target is unknown.");
+            throw new AppleToolException("apple-tools: the clang command line has no -m<platform>-version-min= or -target, so the deployment target is unknown.");
 
         var zigArgs = new List<string>
         {
-            $"--target={ZigArch(arch)}-ios.{minOS}{(simulator ? "-simulator" : "")}",
+            // zig names Mac Catalyst as an OS of its own: aarch64-maccatalyst.17.0 (LC_BUILD_VERSION platform 6).
+            catalyst ? $"--target={ZigArch(arch)}-maccatalyst.{minOS}" : $"--target={ZigArch(arch)}-ios.{minOS}{(simulator ? "-simulator" : "")}",
             "-fno-sanitize=undefined",
         };
 
@@ -146,6 +158,13 @@ public static class ClangToZig
             return new ZigInvocation(tool == "clang++" || cxxSource ? "c++" : "cc", zigArgs);
         }
 
+        // Mac Catalyst: the SDK's iOSSupport folder (UIKit, and the iOS flavours of MapKit and
+        // others) comes before the macOS frameworks, as Apple clang orders them for -macabi.
+        if (catalyst)
+        {
+            zigArgs.Add($"-F{sdk}/System/iOSSupport/System/Library/Frameworks");
+            zigArgs.Add($"-F{sdk}/System/iOSSupport/System/Library/SubFrameworks");
+        }
         zigArgs.Add($"-F{sdk}/System/Library/Frameworks");
         zigArgs.Add($"-F{sdk}/System/Library/SubFrameworks");
 
@@ -156,6 +175,11 @@ public static class ClangToZig
             {
                 zigArgs.Add("-nostdinc++");
                 zigArgs.Add($"-I{sdk}/usr/include/c++/v1");
+            }
+            if (catalyst)
+            {
+                zigArgs.Add("-isystem");
+                zigArgs.Add($"{sdk}/System/iOSSupport/usr/include");
             }
             zigArgs.Add("-isystem");
             zigArgs.Add($"{sdk}/usr/include");
@@ -176,6 +200,8 @@ public static class ClangToZig
         zigArgs.AddRange(WithoutDuplicateLibraries(rest));
         if (hasLibCxx || tool == "clang++")
             zigArgs.Add($"{libRoot}/usr/lib/libc++.tbd");
+        if (catalyst && stubs is null)
+            zigArgs.Add($"-L{sdk}/System/iOSSupport/usr/lib");
         zigArgs.Add($"-L{libRoot}/usr/lib");
         // Swift overlays and other LC_LINKER_OPTION libraries are added by the caller's autolink
         // pass (MachoAutolink), from here. Not -dead_strip_dylibs: like ld64, keep every library
@@ -333,6 +359,19 @@ public static class ClangToZig
             throw new AppleToolException("apple-tools: incomplete '-Xlinker -sectcreate' arguments.");
         i += 2;
         return args[i];
+    }
+
+    /// <summary>
+    /// An Apple target triple: <c>arm64-apple-ios17.0-macabi</c> (Mac Catalyst),
+    /// <c>arm64-apple-ios17.0-simulator</c>, <c>arm64-apple-ios17.0</c>.
+    /// </summary>
+    public static (string Arch, string MinOS, bool Simulator, bool Catalyst) ParseTriple(string triple)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(triple, @"^(arm64|aarch64|x86_64)-apple-ios(\d+(?:\.\d+)*)(?:-(macabi|simulator))?$");
+        if (!m.Success)
+            throw new AppleToolException($"apple-tools: unsupported target '{triple}' (iOS, the iOS simulator and Mac Catalyst are supported).");
+        string arch = m.Groups[1].Value == "aarch64" ? "arm64" : m.Groups[1].Value;
+        return (arch, m.Groups[2].Value, m.Groups[3].Value == "simulator", m.Groups[3].Value == "macabi");
     }
 
     // -miphoneos-version-min=, -mios-version-min=, -miphonesimulator-version-min=, -mios-simulator-version-min=

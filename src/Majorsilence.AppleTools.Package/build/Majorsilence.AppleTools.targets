@@ -23,7 +23,7 @@
 
   <PropertyGroup>
     <_AppleToolsActive>false</_AppleToolsActive>
-    <_AppleToolsActive Condition="'$(TargetPlatformIdentifier)' == 'iOS' and (!$([MSBuild]::IsOSPlatform('OSX')) or '$(AppleToolsForce)' == 'true')">true</_AppleToolsActive>
+    <_AppleToolsActive Condition="('$(TargetPlatformIdentifier)' == 'iOS' or '$(TargetPlatformIdentifier)' == 'MacCatalyst') and (!$([MSBuild]::IsOSPlatform('OSX')) or '$(AppleToolsForce)' == 'true')">true</_AppleToolsActive>
 
     <!-- The Xcode the workload is pointed at:
          - AppleToolsXcodeDir, if set (an installed Xcode.app, on a Mac);
@@ -39,6 +39,11 @@
     <_AppleToolsSyntheticSdkVersion Condition="'$(_AppleToolsSyntheticSdkVersion)' == ''">$(_AppleToolsXcodeVersion)</_AppleToolsSyntheticSdkVersion>
     <AppleToolsGeneratedHeaders Condition="'$(AppleToolsGeneratedHeaders)' == '' and '$(_AppleToolsSyntheticXcode)' == 'true'">true</AppleToolsGeneratedHeaders>
     <AppleToolsLinkStubs Condition="'$(AppleToolsLinkStubs)' == '' and '$(_AppleToolsSyntheticXcode)' == 'true'">true</AppleToolsLinkStubs>
+
+    <!-- Mac Catalyst: an app built to run on this Mac is signed ad hoc, as Xcode does without a
+         signing identity; "-" also keeps the workload from searching a Keychain. With a .p12
+         (AppleToolsSignP12File) it is signed with that certificate instead. -->
+    <CodesignKey Condition="'$(_AppleToolsActive)' == 'true' and '$(TargetPlatformIdentifier)' == 'MacCatalyst' and '$(CodesignKey)' == '' and '$(AppleToolsSignP12File)' == ''">-</CodesignKey>
 
     <!-- AppleToolsDir, AppleToolsLauncherDir and AppleToolsSysroot (the tool, the C sources
          compiled on the build host and the iOS linker stubs) are set by
@@ -354,7 +359,7 @@
        DetectSigningIdentity skip its own search; the detected profile, app ID and distribution
        type are then set the way it would have. Our codesign reads the .p12 from the environment. -->
   <Target Name="_AppleToolsSigningIdentity"
-          Condition="'$(_AppleToolsActive)' == 'true' and '$(EnableCodeSigning)' == 'true' and '$(_SdkIsSimulator)' != 'true'"
+          Condition="'$(_AppleToolsActive)' == 'true' and '$(EnableCodeSigning)' == 'true' and '$(_SdkIsSimulator)' != 'true' and ('$(TargetPlatformIdentifier)' == 'iOS' or '$(AppleToolsSignP12File)' != '')"
           BeforeTargets="_DetectSigningIdentity"
           DependsOnTargets="AppleToolsSetup">
 

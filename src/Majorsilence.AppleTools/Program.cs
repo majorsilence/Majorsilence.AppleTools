@@ -674,7 +674,7 @@ static class Tools
     // Prints the result plist the workload's ACTool task parses.
     static int AcTool(List<string> args)
     {
-        string? compile = null, appIcon = null, partialInfo = null;
+        string? compile = null, appIcon = null, partialInfo = null, platform = null;
         var devices = new List<string>();
         var catalogs = new List<string>();
         for (int i = 0; i < args.Count; i++)
@@ -685,7 +685,8 @@ static class Tools
                 case "--app-icon": appIcon = NextArg(args, ref i, args[i]); break;
                 case "--target-device": devices.Add(NextArg(args, ref i, args[i])); break;
                 case "--output-partial-info-plist": partialInfo = NextArg(args, ref i, args[i]); break;
-                case "--output-format" or "--minimum-deployment-target" or "--platform" or "--product-type" or "--launch-image"
+                case "--platform": platform = NextArg(args, ref i, args[i]); break;
+                case "--output-format" or "--minimum-deployment-target" or "--ui-framework-family" or "--product-type" or "--launch-image"
                     or "--filter-for-device-model" or "--filter-for-device-os-version" or "--asset-pack-output-specifications"
                     or "--development-region" or "--optimization":
                     NextArg(args, ref i, args[i]); break;
@@ -707,7 +708,7 @@ static class Tools
 
         try
         {
-            return AcToolResult(AssetCatalog.Compile(catalogs, new AssetCatalog.Options(compile, appIcon, devices, partialInfo)), []);
+            return AcToolResult(AssetCatalog.Compile(catalogs, new AssetCatalog.Options(compile, appIcon, devices, partialInfo, platform)), []);
         }
         catch (AssetCatalog.CompileError e)
         {

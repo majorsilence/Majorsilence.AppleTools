@@ -19,7 +19,12 @@ public static class AssetCatalog
         string OutputDirectory,
         string? AppIcon,
         IReadOnlyCollection<string> TargetDevices,
-        string? PartialInfoPlist);
+        string? PartialInfoPlist,
+        string? Platform = null)
+    {
+        /// <summary>macOS (Mac Catalyst): 1x and 2x images, and an .icns app icon.</summary>
+        public bool Mac => Platform == "macosx";
+    }
 
     // CoreUI idiom attribute values (car_format.h).
     static readonly Dictionary<string, ushort> Idioms = new(StringComparer.Ordinal)
@@ -48,7 +53,7 @@ public static class AssetCatalog
                 switch (kind)
                 {
                     case ".imageset":
-                        anyRendition |= ImageSet(car, dir, name, NameIdentifier(name, identifiers), options.TargetDevices);
+                        anyRendition |= ImageSet(car, dir, name, NameIdentifier(name, identifiers), options.TargetDevices, options.Mac ? [1, 2] : [1, 2, 3]);
                         break;
                     case ".colorset":
                         anyRendition |= ColorSet(car, dir, name, NameIdentifier(name, identifiers), options.TargetDevices);
@@ -257,7 +262,7 @@ public static class AssetCatalog
         }
     }
 
-    static bool ImageSet(CarWriter car, string dir, string name, ushort id, IReadOnlyCollection<string> devices)
+    static bool ImageSet(CarWriter car, string dir, string name, ushort id, IReadOnlyCollection<string> devices, ushort[] vectorScales)
     {
         bool any = false;
         var properties = Contents(dir, out var contentsDoc).TryGetProperty("properties", out var props) ? props.Clone() : default;
@@ -287,7 +292,7 @@ public static class AssetCatalog
                     throw new CompileError($"{Path.Combine(dir, e.File)}: {ex.Message}");
                 }
                 uint flags = (1u << 2) | (preservesVector ? 1u << 8 : 0);
-                foreach (ushort scale in e.Scale == 0 ? new ushort[] { 1, 2, 3 } : [(ushort)e.Scale])
+                foreach (ushort scale in e.Scale == 0 ? vectorScales : [(ushort)e.Scale])
                     car.AddRendition(new CarWriter.Rendition(Key(scale, IdiomValue(dir, e.Idiom), id, PartImage, e.Appearance),
                         e.File, VectorImage.Render(drawing, scale), scale, Flags: flags));
                 car.AddRendition(new CarWriter.Rendition(Key((ushort)(pdf ? 1 : 0), IdiomValue(dir, e.Idiom), id, pdf ? PartVector : PartImage, e.Appearance),
@@ -312,6 +317,8 @@ public static class AssetCatalog
         var entries = Images(dir).Where(e => e.File is not null).ToList();
         if (entries.Any(e => e.Appearance != 0))
             throw new CompileError($"{dir}: dark and tinted app icon variants are not supported");
+        if (options.Mac)
+            return MacAppIcon(car, dir, name, id, entries, options, outputs);
         // Xcode 14's single-size format: one 1024pt universal image, scaled to every slot.
         if (entries.Count == 1 && entries[0].Idiom == "universal" && entries[0].Size == "1024x1024")
         {
@@ -392,6 +399,53 @@ public static class AssetCatalog
         if (options.TargetDevices.Contains("ipad"))
             info["CFBundleIcons~ipad"] = Primary([.. phone ? new[] { $"{name}60x60" } : [], .. pad ? new[] { $"{name}76x76" } : []]);
         return info;
+    }
+
+    // Mac Catalyst app icons, as actool makes them for --platform macosx: the catalog holds the
+    // icon once, 1024 px for the iPad idiom (with its multisize set), and the Mac reads the app's
+    // icon from <name>.icns, which the partial Info.plist names (CFBundleIconFile).
+    static Dictionary<string, object> MacAppIcon(CarWriter car, string dir, string name, ushort id, List<Entry> entries, Options options, List<string> outputs)
+    {
+        // The largest image in the set is the source of every size.
+        Png? source = null;
+        string? sourceFile = null;
+        foreach (var e in entries)
+        {
+            var image = Load(dir, e.File!);
+            if (source is null || image.Width > source.Width)
+                (source, sourceFile) = (image, e.File);
+        }
+        if (source is null)
+            throw new CompileError($"{dir}: the app icon set has no images");
+        var icon = source.Width == 1024 && source.Height == 1024 ? source : source.Resize(1024, 1024);
+        const ushort Pad = 2;
+        car.AddRendition(new CarWriter.Rendition(new()
+        {
+            [CarWriter.Scale] = 1,
+            [CarWriter.Idiom] = Pad,
+            [CarWriter.Dimension2] = 1,
+            [CarWriter.Identifier] = id,
+            [CarWriter.Element] = ElementImage,
+            [CarWriter.Part] = PartIcon,
+        }, sourceFile!, icon, 1));
+        car.AddFacet(name, new() { [CarWriter.Element] = ElementImage, [CarWriter.Part] = PartIcon, [CarWriter.Identifier] = id });
+        car.AddRendition(new CarWriter.Rendition(new()
+        {
+            [CarWriter.Scale] = 1,
+            [CarWriter.Idiom] = Pad,
+            [CarWriter.Identifier] = id,
+            [CarWriter.Element] = ElementImage,
+            [CarWriter.Part] = PartMultisize,
+        }, name, null, 1, [(1024, 1024, 1)]));
+
+        string icns = Path.Combine(options.OutputDirectory, name + ".icns");
+        File.WriteAllBytes(icns, Icns.Create(icon));
+        outputs.Add(icns);
+        return new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["CFBundleIconFile"] = name,
+            ["CFBundleIconName"] = name,
+        };
     }
 
     static double PointSize(string dir, string? size)

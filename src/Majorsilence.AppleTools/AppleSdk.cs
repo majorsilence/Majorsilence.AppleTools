@@ -10,13 +10,16 @@ public static class AppleSdk
 {
     public static string PlatformName(string sdkName)
     {
-        // "iphoneos", "iphoneos26.5", "iphonesimulator", ... (case-insensitive, like xcrun)
+        // "iphoneos", "iphoneos26.5", "iphonesimulator", "macosx", ... (case-insensitive, like xcrun)
         string s = sdkName.ToLowerInvariant();
         if (s.StartsWith("iphonesimulator", StringComparison.Ordinal))
             return "iPhoneSimulator";
         if (s.StartsWith("iphoneos", StringComparison.Ordinal))
             return "iPhoneOS";
-        throw new AppleToolException($"apple-tools: SDK '{sdkName}' is not available off-Mac (only iphoneos and iphonesimulator are).");
+        // Mac Catalyst builds against the macOS SDK (its iOSSupport folder holds UIKit).
+        if (s.StartsWith("macosx", StringComparison.Ordinal))
+            return "MacOSX";
+        throw new AppleToolException($"apple-tools: SDK '{sdkName}' is not available off-Mac (only iphoneos, iphonesimulator and macosx are).");
     }
 
     public static string PlatformPath(string developerDir, string sdkName) =>

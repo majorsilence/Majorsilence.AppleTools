@@ -41,7 +41,6 @@ public class AppleSdkTests
     }
 
     [Test]
-    [Arguments("macosx")]
     [Arguments("appletvos")]
     public async Task NonIosSdksAreRejected(string sdk)
     {

@@ -19,6 +19,9 @@
     <PublishAot>true</PublishAot>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../ShareExt/ShareExt.csproj" IsAppExtension="true" IsWatchApp="false" />
+    <!-- IBTestShareExtension=false leaves the extension out: the iOS workload (with Xcode too)
+         cannot merge a universal simulator app whose extensions differ per architecture (it adds
+         UIRequiredDeviceCapabilities arm64 to the arm64 one only). -->
+    <ProjectReference Include="../ShareExt/ShareExt.csproj" IsAppExtension="true" IsWatchApp="false" Condition="'$(IBTestShareExtension)' != 'false'" />
   </ItemGroup>
 </Project>

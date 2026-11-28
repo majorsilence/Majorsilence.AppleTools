@@ -48,7 +48,7 @@ The Xcode stand-ins builds run:
 | `codesign` | Ad-hoc and certificate signing, including nested frameworks, app extensions and universal binaries; ad hoc signatures are byte-identical to Apple's codesign |
 | `signing-identity` | Reads a `.p12` and provisioning profile, with no Keychain |
 | `ibtool` | Compiles storyboards and xibs to nibs |
-| `actool` | Compiles asset catalogs to `Assets.car` |
+| `actool` | Compiles asset catalogs to `Assets.car` (and, for Mac Catalyst, an `.icns` app icon) |
 | `ditto` | Merge copy with symlinks and `--arch` thinning |
 | `lipo` | Creates universal binaries (`-create`, also `-info`, `-archs`, `-thin`) for builds with several RuntimeIdentifiers |
 | `derq` | Converts entitlements to DER |

@@ -171,7 +171,10 @@ elsewhere.
 - **Universal simulator apps:** several RuntimeIdentifiers
   (`<RuntimeIdentifiers>iossimulator-arm64;iossimulator-x64</RuntimeIdentifiers>`) build each
   architecture and join them with the package's `lipo`, laid out as Apple's lipo does; each
-  architecture is signed separately, as codesign does.
+  architecture is signed separately, as codesign does. The iOS workload (with Xcode as well)
+  cannot build a universal simulator app that contains an app extension: it builds the extension
+  per architecture, adds `UIRequiredDeviceCapabilities` = `arm64` to the arm64 one only, and then
+  refuses to merge the two.
 - **Not available:** Metal shader compilation, Core ML models, SceneKit assets,
   texture atlases, and `.dSYM` bundles (symbols are stripped at link time).
 - **Swift back-deployment:** Swift code in an app (from a binding's xcframework,
@@ -181,6 +184,23 @@ elsewhere.
   missing on older iOS versions. The build warns when that matters for the app's
   deployment target: Swift code should target iOS 15.4 or later (iOS 15.0 or
   later for Swift concurrency alone).
+
+## Mac Catalyst (early)
+
+`net*-maccatalyst` apps build with these tools **on a Mac, using the installed Xcode's macOS
+SDK** for headers and libraries:
+
+```sh
+dotnet build -c Release -r maccatalyst-arm64 -p:_IsPublishing=true \
+  -p:AppleToolsForce=true -p:AppleToolsXcodeDir=/Applications/Xcode.app
+```
+
+zig compiles and links for Catalyst (`aarch64-maccatalyst`), the asset catalog compiler writes
+1x/2x images and an `.icns` app icon, and the Mac bundle layout (`Contents/...`, nested code such as
+`PlugIns/*.appex` sealed by hash) is signed ad hoc, byte for byte as Apple's codesign does. Building
+Catalyst apps **off a Mac** needs Catalyst linker stubs, generated headers and a stand-in macOS
+Xcode, which are not done yet. Signing a Catalyst app that contains nested code with a certificate
+is not supported yet either.
 
 ## Properties
 
