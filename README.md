@@ -33,7 +33,7 @@ For people setting up a machine (`apple-tools <command>`; `apple-tools help` lis
 
 | Command | What it does |
 | --- | --- |
-| `doctor` | Checks the .NET SDK, the iOS workload, zig, and optionally a `.p12`, provisioning profile and bundle ID |
+| `doctor` | Checks the .NET SDK, the iOS and Mac Catalyst workloads, zig, and optionally a `.p12`, provisioning profile and bundle ID |
 | `install-workload` | Installs the iOS (and, with `--platforms maccatalyst`, Mac Catalyst) workload's packs on any host, including Linux |
 | `signing-request` | Makes a private key and certificate signing request for the Apple Developer portal |
 | `signing-import` | Combines the portal's certificate with that key into the `.p12` builds sign with |

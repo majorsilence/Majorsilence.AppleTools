@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 namespace Majorsilence.AppleTools;
 
 /// <summary>
-/// Checks a machine before an iOS build is tried there, and says what to fix: the .NET SDK, the
-/// iOS workload packs, zig, and (when given) the signing certificate and provisioning profile.
+/// Checks a machine before an iOS or Mac Catalyst build is tried there, and says what to fix: the
+/// .NET SDK, the iOS and Mac Catalyst workload packs, zig, and (when given) the signing certificate and provisioning profile.
 /// </summary>
 public static class Doctor
 {
@@ -46,7 +46,7 @@ public static class Doctor
             findings.Add(new(newEnough ? Status.Ok : Status.Fail, ".NET", newEnough
                 ? $"SDK {sdk.Version} at {sdk.Root}"
                 : $"SDK {sdk.Version} at {sdk.Root}: iOS Native AOT builds need the .NET 10 SDK or later."));
-            findings.AddRange(CheckIosPacks(sdk.Root, OperatingSystem.IsMacOS()));
+            findings.AddRange(CheckPacks(sdk.Root, OperatingSystem.IsMacOS()));
         }
 
         findings.Add(CheckZig(options.Zig));
@@ -56,17 +56,33 @@ public static class Doctor
     }
 
     /// <summary>The iOS SDK packs installed under <paramref name="dotnetRoot"/>/packs, newest last.</summary>
-    public static List<(string Pack, string Version)> IosSdkPacks(string dotnetRoot)
+    public static List<(string Pack, string Version)> IosSdkPacks(string dotnetRoot) => SdkPacks(dotnetRoot, "Microsoft.iOS.Sdk");
+
+    /// <summary>The SDK packs of one platform ("Microsoft.iOS.Sdk", "Microsoft.MacCatalyst.Sdk") under <paramref name="dotnetRoot"/>/packs, newest last.</summary>
+    public static List<(string Pack, string Version)> SdkPacks(string dotnetRoot, string sdk)
     {
         string packs = Path.Combine(dotnetRoot, "packs");
         if (!Directory.Exists(packs))
             return [];
-        return Directory.EnumerateDirectories(packs, "Microsoft.iOS.Sdk*")
+        return Directory.EnumerateDirectories(packs, sdk + "*")
+            .Where(p => Path.GetFileName(p) == sdk || Path.GetFileName(p).StartsWith(sdk + ".net", StringComparison.Ordinal))
             .SelectMany(p => Directory.EnumerateDirectories(p).Select(v => (Pack: Path.GetFileName(p), Version: Path.GetFileName(v))))
-            .Where(p => File.Exists(Path.Combine(packs, p.Pack, p.Version, "targets", "Microsoft.iOS.Sdk.targets"))
+            .Where(p => File.Exists(Path.Combine(packs, p.Pack, p.Version, "targets", sdk + ".targets"))
                         || Directory.Exists(Path.Combine(packs, p.Pack, p.Version, "tools")))
             .OrderBy(p => p.Version, WorkloadInstaller.VersionOrder.Instance)
             .ToList();
+    }
+
+    /// <summary>
+    /// The iOS and Mac Catalyst workloads. A build needs one of them: with neither installed the iOS
+    /// check fails; when only one is, the missing one is reported as information.
+    /// </summary>
+    public static IEnumerable<Finding> CheckPacks(string dotnetRoot, bool onMac)
+    {
+        bool ios = IosSdkPacks(dotnetRoot).Count > 0, catalyst = SdkPacks(dotnetRoot, "Microsoft.MacCatalyst.Sdk").Count > 0;
+        foreach (var f in CheckIosPacks(dotnetRoot, onMac))
+            yield return !ios && catalyst ? f with { Status = Status.Info } : f;
+        yield return CheckCatalystPacks(dotnetRoot);
     }
 
     public static IEnumerable<Finding> CheckIosPacks(string dotnetRoot, bool onMac)
@@ -80,16 +96,36 @@ public static class Doctor
             yield return new(Status.Fail, "iOS workload", $"no iOS SDK pack under {Path.Combine(dotnetRoot, "packs")}. {install}");
             yield break;
         }
-        // Newest by .NET version first ("Microsoft.iOS.Sdk.net10.0_27.0"), then by pack version.
-        var newest = packs.OrderBy(p => Framework(p.Pack), WorkloadInstaller.VersionOrder.Instance).ThenBy(p => p.Version, WorkloadInstaller.VersionOrder.Instance).Last();
-        var (pack, version) = newest;
-        var others = packs.Where(p => p != newest && Framework(p.Pack) == Framework(pack)).Select(p => p.Version).ToList();
-        string all = others.Count > 0 ? $" (also installed: {string.Join(", ", others)})" : "";
+        var (pack, version, all) = Newest(packs);
         bool recent = Version.TryParse(string.Join('.', version.Split('.').Take(2)), out var v) && v >= MinimumOffMacSdk;
         if (!recent && !onMac)
             yield return new(Status.Warn, "iOS workload", $"newest iOS SDK pack is {version}{all}. Off a Mac, storyboards and asset catalogs need {MinimumOffMacSdk} or later; apps without them build. {install}");
         else
             yield return new(Status.Ok, "iOS workload", $"iOS SDK {version} ({pack}){all}");
+    }
+
+    /// <summary>The Mac Catalyst workload, which only Catalyst apps (net*-maccatalyst) need.</summary>
+    public static Finding CheckCatalystPacks(string dotnetRoot)
+    {
+        var packs = SdkPacks(dotnetRoot, "Microsoft.MacCatalyst.Sdk");
+        if (packs.Count == 0)
+        {
+            string install = OperatingSystem.IsLinux()
+                ? "`apple-tools install-workload --platforms maccatalyst`"
+                : "`dotnet workload install maccatalyst` or `apple-tools install-workload --platforms maccatalyst`";
+            return new(Status.Info, "Mac Catalyst workload", $"not installed; only Mac Catalyst apps (net*-maccatalyst) need it. Install it with {install}.");
+        }
+        var (pack, version, all) = Newest(packs);
+        return new(Status.Ok, "Mac Catalyst workload", $"Mac Catalyst SDK {version} ({pack}){all}");
+    }
+
+    // Newest by .NET version first ("Microsoft.iOS.Sdk.net10.0_27.0"), then by pack version; the
+    // other versions installed for that .NET version.
+    static (string Pack, string Version, string Others) Newest(List<(string Pack, string Version)> packs)
+    {
+        var newest = packs.OrderBy(p => Framework(p.Pack), WorkloadInstaller.VersionOrder.Instance).ThenBy(p => p.Version, WorkloadInstaller.VersionOrder.Instance).Last();
+        var others = packs.Where(p => p != newest && Framework(p.Pack) == Framework(newest.Pack)).Select(p => p.Version).ToList();
+        return (newest.Pack, newest.Version, others.Count > 0 ? $" (also installed: {string.Join(", ", others)})" : "");
     }
 
     // "Microsoft.iOS.Sdk.net10.0_27.0" -> "10.0"; "Microsoft.iOS.Sdk" (older layout) -> "0".

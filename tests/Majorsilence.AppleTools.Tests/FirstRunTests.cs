@@ -272,6 +272,33 @@ public class FirstRunTests
     }
 
     [Test]
+    public async Task DoctorReportsTheMacCatalystWorkload()
+    {
+        string root = TempDir();
+        await Assert.That(Doctor.CheckCatalystPacks(root).Status).IsEqualTo(Doctor.Status.Info);
+        // An iOS pack doesn't count as Catalyst, nor the Catalyst runtime pack as its SDK.
+        Directory.CreateDirectory(Path.Combine(root, "packs", "Microsoft.iOS.Sdk.net10.0_27.0", "27.0.10722", "tools"));
+        Directory.CreateDirectory(Path.Combine(root, "packs", "Microsoft.MacCatalyst.Runtime.maccatalyst-arm64.net10.0_27.0", "27.0.10722", "tools"));
+        await Assert.That(Doctor.CheckCatalystPacks(root).Status).IsEqualTo(Doctor.Status.Info);
+
+        Directory.CreateDirectory(Path.Combine(root, "packs", "Microsoft.MacCatalyst.Sdk.net10.0_27.0", "27.0.10722", "targets"));
+        File.WriteAllText(Path.Combine(root, "packs", "Microsoft.MacCatalyst.Sdk.net10.0_27.0", "27.0.10722", "targets", "Microsoft.MacCatalyst.Sdk.targets"), "<Project />");
+        var finding = Doctor.CheckCatalystPacks(root);
+        await Assert.That(finding.Status).IsEqualTo(Doctor.Status.Ok);
+        await Assert.That(finding.Message).Contains("27.0.10722");
+    }
+
+    [Test]
+    public async Task DoctorNeedsOnlyOneOfTheIosAndCatalystWorkloads()
+    {
+        string root = TempDir();
+        await Assert.That(Doctor.CheckPacks(root, onMac: false).Select(f => f.Status)).IsEquivalentTo(new[] { Doctor.Status.Fail, Doctor.Status.Info });
+
+        Directory.CreateDirectory(Path.Combine(root, "packs", "Microsoft.MacCatalyst.Sdk.net10.0_27.0", "27.0.10722", "tools"));
+        await Assert.That(Doctor.CheckPacks(root, onMac: false).Select(f => f.Status)).IsEquivalentTo(new[] { Doctor.Status.Info, Doctor.Status.Ok });
+    }
+
+    [Test]
     [Arguments("10.0.404", "10.0.100")]
     [Arguments("11.0.100-preview.6.12345", "11.0.100")]
     public async Task FeatureBand(string sdk, string band)
