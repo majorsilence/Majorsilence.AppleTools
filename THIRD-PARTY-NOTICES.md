@@ -17,6 +17,7 @@ projects document or implement, as the comments in the named files say.
 | [dotnet/macios](https://github.com/dotnet/macios) and [dotnet/macios-devtools](https://github.com/dotnet/macios-devtools) | MIT | Provisioning profile matching rules; the Microsoft.iOS binding metadata the generated headers and link stubs are read from | `src/Majorsilence.AppleTools/Provisioning.cs`, `ObjCShims.cs`, `BindingSymbols.cs`, `src/sysroot` |
 | [dotnet/runtime](https://github.com/dotnet/runtime) and [dotnet/maui](https://github.com/dotnet/maui) | MIT | Undefined symbols of their iOS native libraries, read to decide which symbols the link stubs list | `src/sysroot` |
 | [ziglang/zig](https://github.com/ziglang/zig) | MIT | The libSystem symbol list the link stubs use | `src/sysroot` |
+| [apple-oss-distributions/cctools](https://github.com/apple-oss-distributions/cctools) (`misc/strip.c`) and [apple-oss-distributions/dyld](https://github.com/apple-oss-distributions/dyld) (`other-tools/prune_trie.cpp`, `mach_o_writer/ExportsTrieWriter.cpp`) | Apple Public Source License 2.0 | Which symbols `strip -s` keeps and how it lays out the symbol, string and indirect tables; how the export trie is rebuilt | `src/Majorsilence.AppleTools/Strip.cs`, `ExportTrie.cs` |
 | [StuDevLabs/AotAnywhere](https://github.com/StuDevLabs/AotAnywhere) | MIT | The project these tools were first written in, as its iOS support; the zig resolver and SDK entry point are adapted from its MSBuild files | whole repository; `src/Majorsilence.AppleTools.Package/build/AppleToolsZig.targets`, `Sdk/` |
 
 `src/sysroot` holds generated linker stubs (`.tbd` files). They list symbol and library names only,
@@ -69,6 +70,14 @@ Licensed under the MIT License (text below).
 Copyright (c) Zig contributors
 
 Licensed under the MIT (Expat) License (text below).
+
+## cctools, dyld
+
+Copyright (c) Apple Inc. All rights reserved.
+
+Licensed under the Apple Public Source License, Version 2.0
+(https://opensource.apple.com/apsl). No APSL source file is copied here; `Strip.cs` and
+`ExportTrie.cs` are written in C# to produce the same output as those programs.
 
 ## AotAnywhere
 

@@ -183,7 +183,14 @@ elsewhere.
   same line entries, breakpoints and variables. It does not prune debug information for code the
   linker dropped or write the accelerator tables Apple's does (lldb indexes the DWARF itself), so
   it is larger. The object files must still be where the link found them (they are, during a
-  build).
+  build). An `.ipa` gets no `Symbols` folder (`IpaIncludeSymbols` is turned off): Xcode's
+  `symbols` tool makes those files, for App Store crash reports, in a format only it writes.
+- **Stripping:** after `dsymutil`, the workload's `strip -s <symbols to keep>` removes the debug
+  map (and the build machine's paths in it), local symbols and exports nobody needs, as Apple's
+  strip does: on IBTest (Mac Catalyst, with its extension), an iOS device app and a universal
+  simulator app the result is byte for byte Apple's, and the executable less than half the size.
+  Apple's own strip refuses zig-linked executables (zig records assembler constants in the debug
+  map with no section).
 - **Not available:** Metal shader compilation, Core ML models, SceneKit assets, and texture
   atlases.
 - **Swift back-deployment:** Swift code in an app (from a binding's xcframework,

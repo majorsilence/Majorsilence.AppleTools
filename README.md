@@ -57,7 +57,8 @@ The Xcode stand-ins builds run:
 | `synthetic-xcode` | Generates the minimal `Xcode.app` layout the workload checks for |
 | `objc-shims` | Generates Objective-C declarations from `Microsoft.iOS.dll` |
 | `dsymutil` | Builds `.dSYM` bundles from the linker's debug map and the object files' DWARF |
-| `strip`, `mdimport`, `command` | Small stand-ins for calls the build probes for |
+| `strip` | Strips the executable after `dsymutil` (debug map, local symbols, unused exports), byte for byte as Apple's strip does |
+| `mdimport`, `command` | Small stand-ins for calls the build probes for |
 | `car-dump`, `nib-dump`, `vector-render` | Inspect compiled catalogs, nibs and vector images |
 
 The package's MSBuild targets (`src/Majorsilence.AppleTools.Package/build`) put wrappers named

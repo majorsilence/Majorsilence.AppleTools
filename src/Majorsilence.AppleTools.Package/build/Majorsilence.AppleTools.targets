@@ -292,6 +292,9 @@
       <CodesignPath>$(_AppleToolsBin)</CodesignPath>
       <!-- The Ditto task (embedding frameworks, .ipa payloads) runs $(DittoPath) instead of /usr/bin/ditto. -->
       <DittoPath>$(_AppleToolsBin)/ditto</DittoPath>
+      <!-- The .ipa's Symbols folder (App Store crash reports) is made by Xcode's `symbols` tool from
+           the .dSYMs, in a format only it writes. The .dSYMs themselves are built (dsymutil). -->
+      <IpaIncludeSymbols>false</IpaIncludeSymbols>
     </PropertyGroup>
 
     <!-- One wrapper per tool name. -->

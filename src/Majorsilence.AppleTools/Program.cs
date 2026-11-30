@@ -781,9 +781,36 @@ static class Tools
         return 0;
     }
 
-    // Symbols are stripped at link time instead (Apple's strip rejects zig-linked
-    // binaries), so the post-link strip has nothing left to do.
-    static int Strip(List<string> args) => 0;
+    // strip [-i] -s <list> <executable>: what the workload runs after dsymutil (Strip.cs; Apple's
+    // own strip rejects zig-linked binaries over the debug map's absolute symbols). Other forms
+    // leave the file as it is.
+    static int Strip(List<string> args)
+    {
+        string? list = null;
+        bool ignoreMissing = false, other = false;
+        var files = new List<string>();
+        for (int i = 0; i < args.Count; i++)
+        {
+            switch (args[i])
+            {
+                case "-s": list = NextArg(args, ref i, "-s"); break;
+                case "-i": ignoreMissing = true; break;
+                case "-o": other = true; NextArg(args, ref i, "-o"); break;
+                default:
+                    if (args[i].StartsWith('-'))
+                        other = true;
+                    else
+                        files.Add(args[i]);
+                    break;
+            }
+        }
+        if (list is null || other)
+            return 0;
+        var save = Majorsilence.AppleTools.Strip.ReadList(list);
+        foreach (var file in files)
+            Majorsilence.AppleTools.Strip.Run(file, save, ignoreMissing);
+        return 0;
+    }
 
     // dsymutil [-num-threads N] [-z | --minimize] [--flat] -o <X.dSYM> <executable>
     // Builds the .dSYM from the debug map and the object files the linker read (DSym.cs).
