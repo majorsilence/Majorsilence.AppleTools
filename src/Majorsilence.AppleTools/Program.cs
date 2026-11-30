@@ -785,13 +785,42 @@ static class Tools
     // binaries), so the post-link strip has nothing left to do.
     static int Strip(List<string> args) => 0;
 
-    // dSYM bundles need Apple's dsymutil; off-Mac builds don't produce them (the
-    // Apple package sets NoDSymUtil=true). `--help` is the ILCompiler targets' probe.
+    // dsymutil [-num-threads N] [-z | --minimize] [--flat] -o <X.dSYM> <executable>
+    // Builds the .dSYM from the debug map and the object files the linker read (DSym.cs).
+    // `--help` is the ILCompiler targets' probe.
     static int DSymUtil(List<string> args)
     {
         if (args is ["--help"])
-            return Print("OVERVIEW: Majorsilence.AppleTools dsymutil stand-in (no dSYM generation off-Mac)");
-        Console.Error.WriteLine("apple-tools: dSYM generation is not supported off-Mac; no .dSYM was produced.");
+            return Print("OVERVIEW: Majorsilence.AppleTools dsymutil stand-in");
+        string? output = null, input = null;
+        for (int i = 0; i < args.Count; i++)
+        {
+            string a = args[i];
+            switch (a)
+            {
+                case "-o":
+                    output = NextArg(args, ref i, a);
+                    break;
+                case "-num-threads" or "--num-threads" or "-j":
+                    NextArg(args, ref i, a);
+                    break;
+                // Accelerator tables and pubnames are not written either way.
+                case "-z" or "--minimize" or "-minimize":
+                    break;
+                default:
+                    if (a.StartsWith('-'))
+                        throw new AppleToolException($"apple-tools: dsymutil option '{a}' is not supported.");
+                    input = a;
+                    break;
+            }
+        }
+        if (input is null)
+            throw new AppleToolException("apple-tools: dsymutil was called without an input file.");
+        output ??= input + ".dSYM";
+        if (Directory.Exists(output))
+            Directory.Delete(output, recursive: true);
+        foreach (var warning in DSym.Write(input, output))
+            Console.Error.WriteLine("warning: " + warning);
         return 0;
     }
 

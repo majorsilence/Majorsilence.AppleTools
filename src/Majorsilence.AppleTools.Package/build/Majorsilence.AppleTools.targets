@@ -292,8 +292,6 @@
       <CodesignPath>$(_AppleToolsBin)</CodesignPath>
       <!-- The Ditto task (embedding frameworks, .ipa payloads) runs $(DittoPath) instead of /usr/bin/ditto. -->
       <DittoPath>$(_AppleToolsBin)/ditto</DittoPath>
-      <!-- dSYM bundles need Apple's dsymutil. -->
-      <NoDSymUtil>true</NoDSymUtil>
     </PropertyGroup>
 
     <!-- One wrapper per tool name. -->

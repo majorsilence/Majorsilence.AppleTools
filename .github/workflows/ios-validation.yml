@@ -237,7 +237,7 @@ jobs:
         run: |
           set -eu
           mkdir -p out
-          tar czf out/IBTest-catalyst.tar.gz -C test/ios/IBTest/bin/Release/net10.0-maccatalyst/maccatalyst-arm64 IBTest.app
+          tar czf out/IBTest-catalyst.tar.gz -C test/ios/IBTest/bin/Release/net10.0-maccatalyst/maccatalyst-arm64 IBTest.app IBTest.app.dSYM
 
       - uses: actions/upload-artifact@v7
         with:
@@ -378,6 +378,18 @@ jobs:
               [ -f "$app/Contents/PlugIns/ShareExt.appex/Contents/MacOS/ShareExt" ] || { echo "FAIL Mac Catalyst app has no share extension"; bad=1; }
               otool -l "$app/Contents/MacOS/IBTest" | grep -A2 LC_BUILD_VERSION | grep -q 'platform 6' || { echo "FAIL not a Mac Catalyst binary"; bad=1; }
               test/ios/run-catalyst.sh "$app" || bad=1
+              # The .dSYM (from the package's dsymutil): same UUID as the app, and Apple's atos
+              # finds a method's source line in it.
+              dsym="$dir/app/IBTest.app.dSYM/Contents/Resources/DWARF/IBTest"
+              if [ -f "$dsym" ]; then
+                [ "$(dwarfdump --uuid "$app/Contents/MacOS/IBTest" | awk '{print $2}')" = "$(dwarfdump --uuid "$dsym" | awk '{print $2}')" ] || { echo "FAIL .dSYM UUID does not match the app"; bad=1; }
+                greet=$(nm "$dsym" | awk '$3 == "_IBTest_IBTest_MainViewController__Greet" {print $1}')
+                line=$(atos -o "$dsym" -arch arm64 -l 0x100000000 "0x$greet" 2>&1)
+                echo "atos: $line"
+                echo "$line" | grep -q 'App.cs:[0-9]' || { echo "FAIL .dSYM has no source line for MainViewController.Greet"; bad=1; }
+              else
+                echo "FAIL no .dSYM"; bad=1
+              fi
             else
               echo "FAIL no Mac Catalyst build"; bad=1
             fi

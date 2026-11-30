@@ -176,8 +176,16 @@ elsewhere.
   cannot build a universal simulator app that contains an app extension: it builds the extension
   per architecture, adds `UIRequiredDeviceCapabilities` = `arm64` to the arm64 one only, and then
   refuses to merge the two.
-- **Not available:** Metal shader compilation, Core ML models, SceneKit assets,
-  texture atlases, and `.dSYM` bundles (symbols are stripped at link time).
+- **`.dSYM` bundles:** the package's `dsymutil` builds them from the debug map the linker leaves
+  in the executable and the object files it names, moving each function's DWARF to where the
+  linker put it. Checked against Apple's dsymutil on IBTest (Mac Catalyst, and a universal
+  simulator app): `atos` gives the same function, file and line for every function, and lldb the
+  same line entries, breakpoints and variables. It does not prune debug information for code the
+  linker dropped or write the accelerator tables Apple's does (lldb indexes the DWARF itself), so
+  it is larger. The object files must still be where the link found them (they are, during a
+  build).
+- **Not available:** Metal shader compilation, Core ML models, SceneKit assets, and texture
+  atlases.
 - **Swift back-deployment:** Swift code in an app (from a binding's xcframework,
   say) links against the iOS Swift runtime, but Swift's back-deployment
   libraries (`swiftCompatibility56`, `swiftCompatibilityConcurrency`, ...) only
