@@ -267,7 +267,7 @@
     <Error Condition="'$(_AppleToolsSyntheticXcode)' == 'true' and ('$(AppleToolsGeneratedHeaders)' != 'true' or '$(AppleToolsLinkStubs)' != 'true')"
            Text="apple-tools: without an Xcode (AppleToolsXcodeDir) there are no SDK headers or libraries, so AppleToolsGeneratedHeaders and AppleToolsLinkStubs must stay enabled." />
     <Exec Condition="'$(_AppleToolsSyntheticXcode)' == 'true'"
-          Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; synthetic-xcode --out &quot;$(AppleToolsXcodeDir)&quot; --xcode-version $(_AppleToolsXcodeVersion) --sdk-version $(_AppleToolsSyntheticSdkVersion)"
+          Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; synthetic-xcode --out &quot;$(AppleToolsXcodeDir)&quot; --xcode-version $(_AppleToolsXcodeVersion) --sdk-version $(_AppleToolsSyntheticSdkVersion) --workload-versions &quot;$(_XamarinSdkRootDirectory)Versions.plist&quot;"
           StandardOutputImportance="Low" />
     <!-- Workloads before 26.5 launch actool and ibtool as /usr/bin/xcrun, ignoring PATH. On a Mac
          that xcrun hands over to the selected Xcode's own (written below); elsewhere it doesn't exist. -->
@@ -431,10 +431,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <_AppleToolsObjCShimInput Include="@(RuntimePackAsset)" Condition="'%(Filename)%(Extension)' == 'Microsoft.iOS.dll'" />
+      <_AppleToolsObjCShimInput Include="@(RuntimePackAsset)" Condition="'%(Filename)%(Extension)' == 'Microsoft.iOS.dll' or '%(Filename)%(Extension)' == 'Microsoft.MacCatalyst.dll'" />
     </ItemGroup>
 
-    <Error Condition="'@(_AppleToolsObjCShimInput)' == ''" Text="apple-tools: the runtime pack's Microsoft.iOS.dll was not found among the RuntimePackAsset items." />
+    <Error Condition="'@(_AppleToolsObjCShimInput)' == ''" Text="apple-tools: the runtime pack's platform assembly (Microsoft.iOS.dll or Microsoft.MacCatalyst.dll) was not found among the RuntimePackAsset items." />
     <WriteLinesToFile File="$(_AppleToolsObjCShimDir).rsp"
                       Lines="@(_AppleToolsObjCShimInput->'%(FullPath)')"
                       Overwrite="true"

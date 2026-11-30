@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace Majorsilence.AppleTools;
 
 /// <summary>
-/// Installs the iOS workload's packs into a .NET install, on any host. <c>dotnet workload install
+/// Installs the iOS workload's packs (and, when asked, Mac Catalyst's) into a .NET install, on any host. <c>dotnet workload install
 /// ios</c> refuses Linux, because the workload extends Mono's iOS AOT compilers, which only exist
 /// for macOS and Windows; Native AOT builds don't use them. This pins the iOS workload manifest
 /// with a rollback file and unpacks the SDK, reference and runtime packs (and the Mono build
@@ -20,8 +20,18 @@ public static class WorkloadInstaller
     public const string Feed = "https://api.nuget.org/v3-flatcontainer";
     const string IosManifest = "microsoft.net.sdk.ios";
 
-    public static async Task<int> RunAsync(string? requested, string dotnet, TextWriter log)
+    /// <summary>The workloads <c>install-workload</c> can install; each has a manifest of the same version as iOS's.</summary>
+    public static readonly string[] Platforms = ["ios", "maccatalyst"];
+
+    static string Manifest(string platform) => "microsoft.net.sdk." + platform;
+
+    /// <param name="platforms">Workloads to install: "ios" (the default) and/or "maccatalyst".</param>
+    public static async Task<int> RunAsync(string? requested, string dotnet, TextWriter log, IReadOnlyList<string>? platforms = null)
     {
+        platforms = platforms is { Count: > 0 } ? platforms : ["ios"];
+        foreach (var p in platforms)
+            if (!Platforms.Contains(p))
+                throw new AppleToolException($"apple-tools: unknown platform '{p}' (supported: {string.Join(", ", Platforms)}).");
         var sdk = DotnetInstall.Find(dotnet)
             ?? throw new AppleToolException($"apple-tools: could not run '{dotnet} --list-sdks'. Install the .NET SDK, or pass --dotnet <path to dotnet>.");
         string band = FeatureBand(sdk.Version);
@@ -29,7 +39,7 @@ public static class WorkloadInstaller
 
         if (requested is null or "latest")
             requested = await LatestAsync(http, band);
-        log.WriteLine($"iOS workload {requested} (.NET SDK {sdk.Version}, band {band}, at {sdk.Root})");
+        log.WriteLine($"{string.Join(" + ", platforms)} workload {requested} (.NET SDK {sdk.Version}, band {band}, at {sdk.Root})");
         if (!IsWritable(sdk.Root))
             throw new AppleToolException($"apple-tools: the .NET install at '{sdk.Root}' is not writable. Run this with the rights to write there, or install .NET where you can (https://dot.net/v1/dotnet-install.sh, `--install-dir`) and pass its dotnet with --dotnet.");
 
@@ -39,7 +49,7 @@ public static class WorkloadInstaller
         string rollback = Path.Combine(Path.GetTempPath(), $"apple-tools-rollback-{Guid.NewGuid():N}.json");
         try
         {
-            File.WriteAllText(rollback, $"{{ \"{IosManifest}\": \"{requested}/{band}\" }}");
+            File.WriteAllText(rollback, "{ " + string.Join(", ", platforms.Select(p => $"\"{Manifest(p)}\": \"{requested}/{band}\"")) + " }");
             RunDotnet(dotnet, ["workload", "update", "--from-rollback-file", rollback]);
         }
         finally
@@ -47,10 +57,11 @@ public static class WorkloadInstaller
             File.Delete(rollback);
         }
         string manifests = Path.Combine(sdk.Root, "sdk-manifests", band);
-        if (!File.Exists(Path.Combine(manifests, IosManifest, requested, "WorkloadManifest.json")))
-            throw new AppleToolException($"apple-tools: the iOS workload manifest {requested} was not installed under '{manifests}'.");
+        foreach (var p in platforms)
+            if (!File.Exists(Path.Combine(manifests, Manifest(p), requested, "WorkloadManifest.json")))
+                throw new AppleToolException($"apple-tools: the {p} workload manifest {requested} was not installed under '{manifests}'.");
 
-        foreach (var (id, version) in ResolvePacks(manifests, requested, HostRid()))
+        foreach (var (id, version) in ResolvePacks(manifests, requested, HostRid(), platforms))
         {
             string dest = Path.Combine(sdk.Root, "packs", id, version);
             if (Directory.Exists(dest))
@@ -90,10 +101,13 @@ public static class WorkloadInstaller
     /// subfolder per version): the iOS manifest at <paramref name="iosVersion"/>, the others at
     /// their newest installed version. Packs of a workload limited to other platforms than
     /// <paramref name="rid"/> are left out (on Linux: Mono's iOS AOT compilers and runtime packs);
-    /// templates too. Aliased packs resolve to the host's package.
+    /// templates too. Aliased packs resolve to the host's package. <paramref name="platforms"/>
+    /// names the workloads (default: ios); their manifests are all pinned to <paramref name="iosVersion"/>.
     /// </summary>
-    public static List<(string Id, string Version)> ResolvePacks(string manifestsDir, string iosVersion, string rid)
+    public static List<(string Id, string Version)> ResolvePacks(string manifestsDir, string iosVersion, string rid, IReadOnlyList<string>? platforms = null)
     {
+        platforms = platforms is { Count: > 0 } ? platforms : ["ios"];
+        var pinned = platforms.Select(Manifest).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var workloads = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         var packs = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         var options = new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
@@ -104,7 +118,7 @@ public static class WorkloadInstaller
                 .Select(Path.GetFileName).OfType<string>().ToList();
             if (versions.Count == 0)
                 continue;
-            string version = Path.GetFileName(manifest).Equals(IosManifest, StringComparison.OrdinalIgnoreCase)
+            string version = pinned.Contains(Path.GetFileName(manifest))
                 ? iosVersion
                 : versions.OrderBy(v => v, VersionOrder.Instance).Last();
             string path = Path.Combine(manifest, version, "WorkloadManifest.json");
@@ -118,8 +132,9 @@ public static class WorkloadInstaller
                 if (p is JsonObject o)
                     packs[name] = o;
         }
-        if (!workloads.ContainsKey("ios"))
-            throw new AppleToolException($"apple-tools: no 'ios' workload in the manifests under '{manifestsDir}'.");
+        foreach (var p in platforms)
+            if (!workloads.ContainsKey(p))
+                throw new AppleToolException($"apple-tools: no '{p}' workload in the manifests under '{manifestsDir}'.");
 
         var wanted = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -136,7 +151,8 @@ public static class WorkloadInstaller
                 if (e?.GetValue<string>() is string extended)
                     Visit(extended);
         }
-        Visit("ios");
+        foreach (var p in platforms)
+            Visit(p);
 
         var result = new List<(string, string)>();
         foreach (var (pack, info) in wanted)

@@ -7,9 +7,11 @@ name: iOS Validation
 #              signed with a throwaway identity, linked by the zig the package restores from NuGet.
 #   mixed    - on Linux: an iOS app and a macOS tool built by upstream StuDev.AotAnywhere in one
 #              MSBuild process (test/mixed/mixed.proj), so neither package affects the other.
+#   catalyst - on Linux, Windows and macOS, with no Xcode (a stand-in, generated headers and the
+#              package's Mac Catalyst link stubs): IBTest for Mac Catalyst, share extension included.
 #   validate - on a Mac: Apple's codesign checks every build's apps, each simulator build runs its
-#              self-tests in a simulator, the signed .ipa files are inspected, and the mixed
-#              build's macOS tool runs.
+#              self-tests in a simulator, the signed .ipa files are inspected, the mixed
+#              build's macOS tool runs, and each Mac Catalyst build runs its self-tests on the Mac.
 # Experimental entries (the newest unpinned workload) are reported but don't fail the run. These
 # are local-development builds; App Store distribution is out of scope (see the README).
 #
@@ -186,9 +188,66 @@ jobs:
           path: out/
           if-no-files-found: error
 
+  catalyst:
+    name: ${{ matrix.host }} / Mac Catalyst 27.0.10722 (no Xcode)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { host: linux, runner: "${{ vars.IOS_LINUX_RUNNER || 'ubuntu-latest' }}" }
+          - { host: windows, runner: "${{ vars.IOS_WINDOWS_RUNNER || 'windows-latest' }}" }
+          - { host: macos, runner: "${{ vars.IOS_MACOS_RUNNER || 'macos-latest' }}" }
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        env:
+          DOTNET_INSTALL_DIR: ${{ matrix.host == 'linux' && format('{0}/dotnet', runner.temp) || '' }}
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Use the .NET 10 SDK
+        run: |
+          jq '. + { sdk: { version: "10.0.100", rollForward: "latestFeature" } }' global.json > global.json.new
+          mv global.json.new global.json
+
+      - name: Build the tools
+        run: dotnet build Majorsilence.AppleTools.slnx -c Release
+
+      - name: Install the Mac Catalyst workload
+        run: |
+          set -eu
+          if [ "${{ matrix.host }}" = linux ]; then
+            dotnet src/Majorsilence.AppleTools.Cli/bin/Release/net8.0/Majorsilence.AppleTools.Cli.dll install-workload 27.0.10722 --platforms maccatalyst
+          else
+            dotnet workload config --update-mode manifests
+            echo '{ "microsoft.net.sdk.maccatalyst": "27.0.10722/10.0.100" }' > "$RUNNER_TEMP/rollback.json"
+            dotnet workload install maccatalyst --from-rollback-file "$RUNNER_TEMP/rollback.json"
+          fi
+
+      # AppleToolsForce: on the Mac too, use the tools and the stand-in Xcode, not the runner's Xcode.
+      - name: Mac Catalyst build
+        run: dotnet build test/ios/IBTest -c Release -r maccatalyst-arm64 -p:_IsPublishing=true -p:AppleToolsForce=true -p:IBTestPlatform=maccatalyst
+
+      - name: Collect
+        run: |
+          set -eu
+          mkdir -p out
+          tar czf out/IBTest-catalyst.tar.gz -C test/ios/IBTest/bin/Release/net10.0-maccatalyst/maccatalyst-arm64 IBTest.app
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: catalyst-${{ matrix.host }}
+          path: out/
+          if-no-files-found: error
+
   validate:
     name: Run on a Mac
-    needs: [ build, mixed ]
+    needs: [ build, mixed, catalyst ]
     if: ${{ !cancelled() }}
     runs-on: ${{ vars.IOS_MACOS_RUNNER || 'macos-latest' }}
     steps:
@@ -304,6 +363,28 @@ jobs:
           echo "::endgroup::"
           rows+=("| mixed (Linux) | 27.0.10722 | $([ $bad = 0 ] && echo ok || echo '**failed**') |")
           [ $bad = 0 ] || fail=1
+
+          # Mac Catalyst builds (no Xcode on any host): signature, the share extension, and the
+          # self-tests, run directly on this Mac.
+          for host in linux windows macos; do
+            dir="apps/catalyst-$host"
+            echo "::group::catalyst-$host"
+            bad=0
+            if [ -f "$dir/IBTest-catalyst.tar.gz" ]; then
+              mkdir -p "$dir/app" && tar xzf "$dir/IBTest-catalyst.tar.gz" -C "$dir/app"
+              app="$dir/app/IBTest.app"
+              find "$app" -type f -exec sh -c 'file -b "$1" | grep -q Mach-O && chmod +x "$1"' _ {} \;
+              codesign --verify --deep --strict "$app" || { echo "FAIL Mac Catalyst signature"; bad=1; }
+              [ -f "$app/Contents/PlugIns/ShareExt.appex/Contents/MacOS/ShareExt" ] || { echo "FAIL Mac Catalyst app has no share extension"; bad=1; }
+              otool -l "$app/Contents/MacOS/IBTest" | grep -A2 LC_BUILD_VERSION | grep -q 'platform 6' || { echo "FAIL not a Mac Catalyst binary"; bad=1; }
+              test/ios/run-catalyst.sh "$app" || bad=1
+            else
+              echo "FAIL no Mac Catalyst build"; bad=1
+            fi
+            echo "::endgroup::"
+            rows+=("| $host (Mac Catalyst) | 27.0.10722 | $([ $bad = 0 ] && echo ok || echo '**failed**') |")
+            [ $bad = 0 ] || fail=1
+          done
 
           { echo "| host | iOS workload | result |"; echo "|---|---|---|"; printf '%s\n' "${rows[@]}"; } >> "$GITHUB_STEP_SUMMARY"
           exit $fail

@@ -55,6 +55,7 @@ workload with `apple-tools` instead (into a .NET install you can write to):
 dotnet tool install -g Majorsilence.AppleTools.Cli
 apple-tools install-workload            # the newest iOS workload
 apple-tools install-workload 26.5.10318 # or a given version
+apple-tools install-workload --platforms ios,maccatalyst  # Mac Catalyst too
 ```
 
 It pins the iOS workload manifest and unpacks its SDK, reference and runtime packs
@@ -185,23 +186,29 @@ elsewhere.
   deployment target: Swift code should target iOS 15.4 or later (iOS 15.0 or
   later for Swift concurrency alone).
 
-## Mac Catalyst (early)
+## Mac Catalyst
 
-`net*-maccatalyst` apps build with these tools **on a Mac, using the installed Xcode's macOS
-SDK** for headers and libraries:
+`net*-maccatalyst` apps build with these tools on Linux, Windows and macOS, with no Xcode: a
+stand-in Xcode with a macOS SDK, Objective-C declarations generated from
+`Microsoft.MacCatalyst.dll`, and the package's Mac Catalyst link stubs, as for iOS. Install the
+workload (on Linux: `apple-tools install-workload --platforms maccatalyst`; elsewhere `dotnet
+workload install maccatalyst` also works), then:
 
 ```sh
-dotnet build -c Release -r maccatalyst-arm64 -p:_IsPublishing=true \
-  -p:AppleToolsForce=true -p:AppleToolsXcodeDir=/Applications/Xcode.app
+dotnet build -c Release -r maccatalyst-arm64 -p:_IsPublishing=true
 ```
+
+(On a Mac add `-p:AppleToolsForce=true` to use the tools instead of Xcode, and
+`-p:AppleToolsXcodeDir=/Applications/Xcode.app` to use Xcode's SDK with them.) The workload needs
+`SupportedOSPlatformVersion` 17.0 or later for Catalyst.
 
 zig compiles and links for Catalyst (`aarch64-maccatalyst`), the asset catalog compiler writes
 1x/2x images and an `.icns` app icon, and the Mac bundle layout (`Contents/...`, nested code such as
-`PlugIns/*.appex` sealed by hash) is signed ad hoc, byte for byte as Apple's codesign does. The link can
-use the package's Mac Catalyst stubs instead of the SDK's libraries (`-p:AppleToolsLinkStubs=true`).
-Building Catalyst apps **off a Mac** also needs generated headers and a stand-in macOS Xcode, which
-are not done yet. Signing a Catalyst app that contains nested code with a certificate
-is not supported yet either.
+`PlugIns/*.appex` sealed by hash) is signed ad hoc, byte for byte as Apple's codesign does. The app
+runs on a Mac directly; copy it there (keeping file modes: a `.tar.gz` or `ditto`) and open it.
+The stand-in macOS SDK's version map (Catalyst version to macOS version, for
+`LSMinimumSystemVersion`) comes from the workload's own `Versions.plist`. Signing a Catalyst app
+that contains nested code with a certificate is not supported yet.
 
 ## Properties
 
@@ -210,7 +217,7 @@ is not supported yet either.
 | `AppleToolsSignP12File`, `AppleToolsSignP12PasswordFile`, `AppleToolsProvisioningProfile` | | Device signing; see above |
 | `AppleToolsForce` | `false` | Use these tools on a Mac with Xcode too (to test the off-Mac path) |
 | `AppleToolsXcodeDir` | a generated stand-in | An installed `Xcode.app` to use instead (on a Mac) |
-| `AppleToolsGeneratedHeaders`, `AppleToolsLinkStubs` | `true` without an Xcode | Compile against generated declarations and link against the package's stubs instead of an SDK |
+| `AppleToolsGeneratedHeaders`, `AppleToolsLinkStubs` | `true` without an Xcode (iOS and Mac Catalyst) | Compile against generated declarations and link against the package's stubs instead of an SDK |
 | `AppleToolsDir`, `AppleToolsLauncherDir`, `AppleToolsSysroot`, `AppleToolsCatalystSysroot` | the package's own | A local build of the tool, its launcher sources and the iOS and Mac Catalyst link stubs |
 | `AppleToolsZigVersion` | the package's pin | The `Vezel.Zig.Toolsets` version to restore |
 | `UseExternalZig` | `false` | Use `zig` from `PATH` instead of the restored toolset |

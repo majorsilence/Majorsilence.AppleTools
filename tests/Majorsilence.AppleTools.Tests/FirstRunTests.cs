@@ -327,5 +327,18 @@ public class FirstRunTests
         await Assert.That(mac).Contains(("Microsoft.NETCore.App.Runtime.AOT.osx-arm64.Cross.ios-arm64", "10.0.2"));
 
         await Assert.That(() => WorkloadInstaller.ResolvePacks(manifests, "99.0.1", "linux-x64")).Throws<AppleToolException>();
+
+        // Mac Catalyst: its own manifest, pinned to the same version, alongside or instead of iOS.
+        Manifest("microsoft.net.sdk.maccatalyst", "26.5.10318", """{ "workloads": { "maccatalyst": { "packs": ["Microsoft.MacCatalyst.Sdk.net10.0_26.5"], "extends": ["microsoft-net-runtime-ios"] } }, "packs": { "Microsoft.MacCatalyst.Sdk.net10.0_26.5": { "kind": "sdk", "version": "26.5.10318" } } }""");
+        Manifest("microsoft.net.sdk.maccatalyst", "27.0.10722", """{ "workloads": { "maccatalyst": { "packs": ["Microsoft.MacCatalyst.Sdk.net10.0_27.0"] } }, "packs": { "Microsoft.MacCatalyst.Sdk.net10.0_27.0": { "kind": "sdk", "version": "27.0.10722" } } }""");
+        var both = WorkloadInstaller.ResolvePacks(manifests, "26.5.10318", "linux-x64", ["ios", "maccatalyst"]);
+        await Assert.That(both).IsEquivalentTo(new List<(string, string)>
+        {
+            ("Microsoft.iOS.Sdk.net10.0_26.5", "26.5.10318"),
+            ("Microsoft.MacCatalyst.Sdk.net10.0_26.5", "26.5.10318"),
+            ("Microsoft.NET.Runtime.MonoTargets.Sdk", "10.0.2"),
+        });
+        await Assert.That(WorkloadInstaller.ResolvePacks(manifests, "26.5.10318", "linux-x64", ["maccatalyst"]))
+            .DoesNotContain(("Microsoft.iOS.Sdk.net10.0_26.5", "26.5.10318"));
     }
 }

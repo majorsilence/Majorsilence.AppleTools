@@ -1,7 +1,8 @@
 # Majorsilence.AppleTools
 
-Open-source C# stand-ins for the Xcode command-line tools that the .NET `net*-ios` workload calls,
-so iOS apps can be built on Linux, Windows and macOS without Xcode or the Apple SDK.
+Open-source C# stand-ins for the Xcode command-line tools that the .NET `net*-ios` and
+`net*-maccatalyst` workloads call, so iOS and Mac Catalyst apps can be built on Linux, Windows and
+macOS without Xcode or the Apple SDK.
 
 These builds are for local development only, not App Store or TestFlight distribution.
 
@@ -33,7 +34,7 @@ For people setting up a machine (`apple-tools <command>`; `apple-tools help` lis
 | Command | What it does |
 | --- | --- |
 | `doctor` | Checks the .NET SDK, the iOS workload, zig, and optionally a `.p12`, provisioning profile and bundle ID |
-| `install-workload` | Installs the iOS workload's packs on any host, including Linux |
+| `install-workload` | Installs the iOS (and, with `--platforms maccatalyst`, Mac Catalyst) workload's packs on any host, including Linux |
 | `signing-request` | Makes a private key and certificate signing request for the Apple Developer portal |
 | `signing-import` | Combines the portal's certificate with that key into the `.p12` builds sign with |
 | `profile-dump` | Shows what a provisioning profile covers, and checks a certificate and bundle ID against it |

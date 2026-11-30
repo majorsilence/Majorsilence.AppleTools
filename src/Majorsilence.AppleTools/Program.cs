@@ -28,9 +28,10 @@ static class Tools
                  [--zig <path>] [--dotnet <path>]
               Check this machine for iOS builds: the .NET SDK, the iOS workload, zig, and the
               signing certificate and provisioning profile if given. Exits 1 if anything fails.
-          install-workload [<iOS workload version> | latest] [--dotnet <path>]
+          install-workload [<iOS workload version> | latest] [--platforms ios,maccatalyst] [--dotnet <path>]
               Install the iOS workload's packs into the .NET install (on Linux, where
-              `dotnet workload install ios` refuses to run; works on any host).
+              `dotnet workload install ios` refuses to run; works on any host). --platforms
+              maccatalyst (or ios,maccatalyst) installs the Mac Catalyst workload's too.
 
         Signing for devices:
           signing-request --name <your name> --email <Apple ID e-mail> --key <out.key.pem> --csr <out.certSigningRequest>
@@ -488,10 +489,11 @@ static class Tools
     static int InstallWorkload(List<string> args)
     {
         var positional = new List<string>();
-        var o = Options("install-workload", args, ["--dotnet"], positional);
+        var o = Options("install-workload", args, ["--dotnet", "--platforms"], positional);
         if (positional.Count > 1)
             throw new AppleToolException("apple-tools: install-workload takes one version (e.g. 26.5.10318, or latest).");
-        return WorkloadInstaller.RunAsync(positional.FirstOrDefault(), o.GetValueOrDefault("--dotnet") ?? DotnetInstall.DefaultHost(), Console.Out).GetAwaiter().GetResult();
+        var platforms = o.GetValueOrDefault("--platforms")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        return WorkloadInstaller.RunAsync(positional.FirstOrDefault(), o.GetValueOrDefault("--dotnet") ?? DotnetInstall.DefaultHost(), Console.Out, platforms).GetAwaiter().GetResult();
     }
 
     static int SigningRequestTool(List<string> args)
@@ -737,10 +739,10 @@ static class Tools
         return 0;
     }
 
-    // synthetic-xcode --out <Xcode.app> --xcode-version <x.y> --sdk-version <x.y>
+    // synthetic-xcode --out <Xcode.app> --xcode-version <x.y> --sdk-version <x.y> [--workload-versions <Versions.plist>]
     static int SyntheticXcodeTool(List<string> args)
     {
-        string? output = null, xcode = null, sdk = null;
+        string? output = null, xcode = null, sdk = null, versions = null;
         for (int i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -748,12 +750,13 @@ static class Tools
                 case "--out": output = NextArg(args, ref i, "--out"); break;
                 case "--xcode-version": xcode = NextArg(args, ref i, "--xcode-version"); break;
                 case "--sdk-version": sdk = NextArg(args, ref i, "--sdk-version"); break;
+                case "--workload-versions": versions = NextArg(args, ref i, "--workload-versions"); break;
                 default: throw new AppleToolException($"apple-tools: unknown synthetic-xcode option '{args[i]}'.");
             }
         }
         if (output is null || xcode is null || sdk is null)
-            throw new AppleToolException("usage: synthetic-xcode --out <Xcode.app> --xcode-version <x.y> --sdk-version <x.y>");
-        SyntheticXcode.Write(output, xcode, sdk);
+            throw new AppleToolException("usage: synthetic-xcode --out <Xcode.app> --xcode-version <x.y> --sdk-version <x.y> [--workload-versions <Versions.plist>]");
+        SyntheticXcode.Write(output, xcode, sdk, versions is not null && File.Exists(versions) ? SyntheticXcode.CatalystVersionMap(File.ReadAllBytes(versions)) : null);
         return 0;
     }
 

@@ -16,6 +16,35 @@ public class SyntheticXcodeTests
 
     static Dictionary<string, object> Read(string path) => Plist.ReadDictionary(File.ReadAllBytes(path));
 
+    // Mac Catalyst: the workload maps the app's Catalyst deployment target to LSMinimumSystemVersion
+    // through the macOS SDK's VersionMap (read from SDKSettings.plist, under both SDK names). The
+    // map comes from the workload's own Versions.plist.
+    [Test]
+    public async Task MacSdkCarriesTheWorkloadsCatalystVersionMap()
+    {
+        var app = Path.Combine(Path.GetTempPath(), "appletools-synthetic-" + Guid.NewGuid().ToString("N"), "Xcode.app");
+        var versions = Plist.WriteXml(new Dictionary<string, object>
+        {
+            ["MacCatalystVersionMap"] = new Dictionary<string, object> { ["14.3"] = "11.1", ["14.4"] = "11.1", ["17.0"] = "14.0", ["27.0"] = "27.0" },
+        });
+        SyntheticXcode.Write(app, "27.0", "27.0", SyntheticXcode.CatalystVersionMap(versions));
+        string developer = Path.Combine(app, "Contents", "Developer");
+
+        foreach (var name in new[] { "MacOSX27.0.sdk", "MacOSX.sdk" })
+        {
+            var settings = Read(Path.Combine(developer, "Platforms", "MacOSX.platform", "Developer", "SDKs", name, "SDKSettings.plist"));
+            var map = (Dictionary<string, object>)settings["VersionMap"];
+            await Assert.That(((Dictionary<string, object>)map["iOSMac_macOS"])["17.0"]).IsEqualTo("14.0");
+            // Two Catalyst versions on one macOS version: the reverse map keeps the lowest.
+            await Assert.That(((Dictionary<string, object>)map["macOS_iOSMac"])["11.1"]).IsEqualTo("14.3");
+            await Assert.That(settings["CanonicalName"]).IsEqualTo("macosx27.0");
+        }
+        await Assert.That(AppleSdk.SdkPath(developer, "macosx")).EndsWith("MacOSX27.0.sdk");
+        string json = File.ReadAllText(Path.Combine(developer, "Platforms", "MacOSX.platform", "Developer", "SDKs", "MacOSX.sdk", "SDKSettings.json"));
+        await Assert.That(json).Contains("\"iOSMac_macOS\"");
+        await Assert.That(Directory.Exists(Path.Combine(developer, "Platforms", "MacOSX.platform", "Developer", "SDKs", "MacOSX.sdk", "System", "iOSSupport", "System", "Library", "Frameworks"))).IsTrue();
+    }
+
     [Test]
     public async Task XcodeVersionPlistsCarryTheRequestedVersion()
     {

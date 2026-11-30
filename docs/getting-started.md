@@ -34,6 +34,10 @@ happens.
 
 Off a Mac, apps with storyboards or asset catalogs need iOS workload **26.5 or later**.
 
+For Mac Catalyst apps, install that workload too: `apple-tools install-workload --platforms
+ios,maccatalyst` (or `dotnet workload install maccatalyst` on Windows and macOS). See
+[Mac Catalyst](reference.md#mac-catalyst).
+
 ## 3. Check the machine
 
 ```sh

@@ -2,9 +2,11 @@
   <!-- A share extension embedded in IBTest (PlugIns/ShareExt.appex), so CI builds, signs and
        installs an app extension on every host. -->
   <PropertyGroup>
-    <TargetFramework>net10.0-ios</TargetFramework>
+    <IBTestPlatform Condition="'$(IBTestPlatform)' == ''">ios</IBTestPlatform>
+    <TargetFramework>net10.0-$(IBTestPlatform)</TargetFramework>
     <IsAppExtension>true</IsAppExtension>
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="'$(IBTestPlatform)' == 'maccatalyst'">17.0</SupportedOSPlatformVersion>
     <ApplicationId>com.companyname.ibtest.share</ApplicationId>
     <Nullable>enable</Nullable>
     <ImplicitUsings>true</ImplicitUsings>
