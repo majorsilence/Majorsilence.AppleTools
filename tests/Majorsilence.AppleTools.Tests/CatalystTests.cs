@@ -176,7 +176,7 @@ public class CatalystTests
         File.WriteAllBytes(Path.Combine(appex, "MacOS", "Ext"), MachoSigner.Sign(DeviceSigningTests.Executable(6, reserveSignature: true), new SignOptions("com.example.app.ext")));
 
         await Assert.That(BundleSigner.IsMacBundle(app)).IsTrue();
-        var resources = Plist.ReadDictionary(BundleSigner.MacCodeResources(contents, "MacOS/App", null));
+        var resources = Plist.ReadDictionary(BundleSigner.MacCodeResources(contents, "MacOS/App"));
         var files = (Dictionary<string, object>)resources["files"];
         var files2 = (Dictionary<string, object>)resources["files2"];
 
@@ -188,5 +188,48 @@ public class CatalystTests
         await Assert.That(cdhash.Length).IsEqualTo(20);
         await Assert.That((string)nested["requirement"]).IsEqualTo($"cdhash H\"{Convert.ToHexString(cdhash).ToLowerInvariant()}\"");
         await Assert.That(files2.Keys.Any(k => k.StartsWith("PlugIns/Ext.appex/", StringComparison.Ordinal))).IsFalse();
+    }
+    // Compiled with `csreq -r <text> -b`; the expected text is what `csreq -t` prints for it (less
+    // its "designated => " prefix): quoting, an OID field, and the Apple generic anchor.
+    [Test]
+    public async Task RequirementsDecompileAsCsreqPrintsThem()
+    {
+        byte[] set = Convert.FromHexString("fade0c0100000080000000010000000300000014fade0c000000006c000000010000000600000006000000060000000200000005615f622d630000000000000f0000000b000000000000000a7375626a6563742e434e00000000000100000003612e62000000000e000000010000000a2a864886f76364060201000000000000");
+        int r = 20;
+        int length = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(set.AsSpan(r + 4));
+        await Assert.That(Requirements.Decompile(set.AsSpan(r + 12, length - 12)))
+            .IsEqualTo("identifier \"a_b-c\" and anchor apple generic and certificate leaf[subject.CN] = \"a.b\" and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */");
+    }
+
+    // With a certificate, the app's CodeResources records the extension's designated requirement
+    // (not its cdhash), as codesign does.
+    [Test]
+    public async Task CertificateSignedMacBundlesRecordNestedCodesRequirement()
+    {
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        var req = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=Apple Development: Test (ABCDE12345), OU=TEAM123456, O=Test, C=US", key, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var identity = new SigningIdentity(cert, [], "TEAM123456", "Apple Development: Test (ABCDE12345)");
+
+        string app = Path.Combine(Directory.CreateTempSubdirectory("catalyst-signed-").FullName, "App.app");
+        string contents = Path.Combine(app, "Contents");
+        Directory.CreateDirectory(Path.Combine(contents, "MacOS"));
+        File.WriteAllBytes(Path.Combine(contents, "Info.plist"), Plist.WriteXml(new Dictionary<string, object> { ["CFBundleExecutable"] = "App", ["CFBundleIdentifier"] = "com.example.app" }));
+        File.WriteAllBytes(Path.Combine(contents, "MacOS", "App"), DeviceSigningTests.Executable(6, reserveSignature: true));
+        string appex = Path.Combine(contents, "PlugIns", "Ext.appex");
+        Directory.CreateDirectory(Path.Combine(appex, "Contents", "MacOS"));
+        File.WriteAllBytes(Path.Combine(appex, "Contents", "Info.plist"), Plist.WriteXml(new Dictionary<string, object> { ["CFBundleExecutable"] = "Ext", ["CFBundleIdentifier"] = "com.example.app.ext" }));
+        File.WriteAllBytes(Path.Combine(appex, "Contents", "MacOS", "Ext"), DeviceSigningTests.Executable(6, reserveSignature: true));
+
+        BundleSigner.Sign(appex, identity, null);
+        BundleSigner.Sign(app, identity, null);
+
+        var resources = Plist.ReadDictionary(File.ReadAllBytes(Path.Combine(contents, "_CodeSignature", "CodeResources")));
+        var nested = (Dictionary<string, object>)((Dictionary<string, object>)resources["files2"])["PlugIns/Ext.appex"];
+        await Assert.That((string)nested["requirement"]).IsEqualTo(
+            "identifier \"com.example.app.ext\" and anchor apple generic and certificate leaf[subject.CN] = \"Apple Development: Test (ABCDE12345)\" and certificate 1[field.1.2.840.113635.100.6.2.1] /* exists */");
+        byte[] ext = File.ReadAllBytes(Path.Combine(appex, "Contents", "MacOS", "Ext"));
+        await Assert.That((byte[])nested["cdhash"]).IsEquivalentTo(MachoSigner.SignedCdHash(ext)!);
+        await Assert.That(MachoSigner.DesignatedRequirement(DeviceSigningTests.Executable(6, reserveSignature: true))).IsNull();
     }
 }

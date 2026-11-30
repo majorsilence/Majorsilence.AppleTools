@@ -204,11 +204,11 @@ dotnet build -c Release -r maccatalyst-arm64 -p:_IsPublishing=true
 
 zig compiles and links for Catalyst (`aarch64-maccatalyst`), the asset catalog compiler writes
 1x/2x images and an `.icns` app icon, and the Mac bundle layout (`Contents/...`, nested code such as
-`PlugIns/*.appex` sealed by hash) is signed ad hoc, byte for byte as Apple's codesign does. The app
-runs on a Mac directly; copy it there (keeping file modes: a `.tar.gz` or `ditto`) and open it.
+`PlugIns/*.appex` sealed by hash) is signed as Apple's codesign does: ad hoc byte for byte, and with
+a certificate each nested bundle is recorded by its designated requirement. The app runs on a Mac
+directly; copy it there (keeping file modes: a `.tar.gz` or `ditto`) and open it.
 The stand-in macOS SDK's version map (Catalyst version to macOS version, for
-`LSMinimumSystemVersion`) comes from the workload's own `Versions.plist`. Signing a Catalyst app
-that contains nested code with a certificate is not supported yet.
+`LSMinimumSystemVersion`) comes from the workload's own `Versions.plist`.
 
 ## Properties
 

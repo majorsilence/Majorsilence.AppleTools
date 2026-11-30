@@ -69,7 +69,34 @@ public static class MachoSigner
     /// The code directory hash (cdhash) of a signed Mach-O: SHA-256 of its code directory, cut to
     /// 20 bytes - of the arm64 slice of a universal file, else the first. Null when unsigned.
     /// </summary>
-    public static byte[]? SignedCdHash(byte[] macho)
+    public static byte[]? SignedCdHash(byte[] macho) =>
+        SignatureBlob(macho, SlotCodeDirectory) is byte[] cd ? CdHash(cd) : null;
+
+    /// <summary>
+    /// The designated requirement of a signed Mach-O as codesign writes it as text (in a containing
+    /// bundle's CodeResources, and in <c>codesign -d -r-</c>), or null when it has none (ad hoc).
+    /// </summary>
+    public static string? DesignatedRequirement(byte[] macho)
+    {
+        if (SignatureBlob(macho, SlotRequirements) is not byte[] set || set.Length < 12)
+            return null;
+        uint count = BinaryPrimitives.ReadUInt32BigEndian(set.AsSpan(8));
+        for (int i = 0; i < count; i++)
+        {
+            if (BinaryPrimitives.ReadUInt32BigEndian(set.AsSpan(12 + 8 * i)) != 3)
+                continue;
+            int r = (int)BinaryPrimitives.ReadUInt32BigEndian(set.AsSpan(16 + 8 * i));
+            if (BinaryPrimitives.ReadUInt32BigEndian(set.AsSpan(r)) != CsMagicRequirement || BinaryPrimitives.ReadUInt32BigEndian(set.AsSpan(r + 8)) != 1)
+                throw new AppleToolException("apple-tools: unsupported code requirement format.");
+            int length = (int)BinaryPrimitives.ReadUInt32BigEndian(set.AsSpan(r + 4));
+            return Requirements.Decompile(set.AsSpan(r + 12, length - 12));
+        }
+        return null;
+    }
+
+    // The blob in a signed Mach-O's signature super blob with the given slot type - of the arm64
+    // slice of a universal file, else the first. Null when unsigned or absent.
+    static byte[]? SignatureBlob(byte[] macho, uint slot)
     {
         if (Lipo.IsFat(macho))
         {
@@ -94,10 +121,10 @@ public static class MachoSigner
                 {
                     uint type = BinaryPrimitives.ReadUInt32BigEndian(macho.AsSpan(sig + 12 + 8 * b));
                     int blob = sig + (int)BinaryPrimitives.ReadUInt32BigEndian(macho.AsSpan(sig + 16 + 8 * b));
-                    if (type != SlotCodeDirectory)
+                    if (type != slot)
                         continue;
                     int length = (int)BinaryPrimitives.ReadUInt32BigEndian(macho.AsSpan(blob + 4));
-                    return CdHash(macho.AsSpan(blob, length).ToArray());
+                    return macho.AsSpan(blob, length).ToArray();
                 }
                 return null;
             }

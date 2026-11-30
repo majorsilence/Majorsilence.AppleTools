@@ -86,7 +86,7 @@ public static class BundleSigner
         string exeRel = mac ? "MacOS/" + executable : executable;
         string sigDir = Path.Combine(root, "_CodeSignature");
         Directory.CreateDirectory(sigDir);
-        byte[] codeResources = mac ? MacCodeResources(root, exeRel, identity) : CodeResources(bundleDir, executable);
+        byte[] codeResources = mac ? MacCodeResources(root, exeRel) : CodeResources(bundleDir, executable);
         File.WriteAllBytes(Path.Combine(sigDir, "CodeResources"), codeResources);
 
         string exePath = Path.Combine(root, exeRel);
@@ -147,7 +147,7 @@ public static class BundleSigner
     /// PkgInfo in "files2", and each piece of nested code (a bundle under PlugIns/, Frameworks/,
     /// ..., or a loose Mach-O there) as one entry with its code directory hash and requirement.
     /// </summary>
-    public static byte[] MacCodeResources(string contents, string executableRel, SigningIdentity? identity)
+    public static byte[] MacCodeResources(string contents, string executableRel)
     {
         var files = new Dictionary<string, object>(StringComparer.Ordinal);
         var files2 = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -169,13 +169,13 @@ public static class BundleSigner
                 if (bundle is not null)
                 {
                     if (nestedBundles.Add(bundle))
-                        files2[bundle] = NestedEntry(Path.Combine(contents, bundle), bundle, identity);
+                        files2[bundle] = NestedEntry(Path.Combine(contents, bundle), bundle);
                     continue;
                 }
                 byte[] data = File.ReadAllBytes(full);
                 if (IsMachO(data))
                 {
-                    files2[rel] = NestedEntry(data, rel, identity);
+                    files2[rel] = NestedEntry(data, rel);
                     continue;
                 }
             }
@@ -222,26 +222,26 @@ public static class BundleSigner
     static bool IsMachO(byte[] data) =>
         data.Length >= 4 && (System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(data) is 0xfeedfacf or 0xfeedface || Lipo.IsFat(data));
 
-    static Dictionary<string, object> NestedEntry(string bundleDir, string rel, SigningIdentity? identity)
+    static Dictionary<string, object> NestedEntry(string bundleDir, string rel)
     {
         bool mac = IsMacBundle(bundleDir);
         string root = mac ? Path.Combine(bundleDir, "Contents") : bundleDir;
         var info = Plist.ReadDictionary(File.ReadAllBytes(Path.Combine(root, "Info.plist")));
         string executable = info.TryGetValue("CFBundleExecutable", out var e) && e is string es ? es
             : throw new AppleToolException($"apple-tools: the nested bundle '{rel}' has no CFBundleExecutable.");
-        return NestedEntry(File.ReadAllBytes(Path.Combine(root, mac ? "MacOS/" + executable : executable)), rel, identity);
+        return NestedEntry(File.ReadAllBytes(Path.Combine(root, mac ? "MacOS/" + executable : executable)), rel);
     }
 
-    static Dictionary<string, object> NestedEntry(byte[] macho, string rel, SigningIdentity? identity)
+    static Dictionary<string, object> NestedEntry(byte[] macho, string rel)
     {
         byte[] cdhash = MachoSigner.SignedCdHash(macho)
             ?? throw new AppleToolException($"apple-tools: the nested code '{rel}' is not signed; it must be signed before the bundle that contains it.");
-        if (identity is not null)
-            throw new AppleToolException($"apple-tools: signing a Mac Catalyst bundle that contains nested code ('{rel}') with a certificate is not supported yet; sign it ad hoc.");
+        // The nested code's own designated requirement (a certificate signature), or for ad hoc code,
+        // which has none, its cdhash - as codesign records it.
         return new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["cdhash"] = cdhash,
-            ["requirement"] = $"cdhash H\"{Convert.ToHexString(cdhash).ToLowerInvariant()}\"",
+            ["requirement"] = MachoSigner.DesignatedRequirement(macho) ?? $"cdhash H\"{Convert.ToHexString(cdhash).ToLowerInvariant()}\"",
         };
     }
 
