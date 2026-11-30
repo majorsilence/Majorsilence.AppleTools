@@ -101,7 +101,8 @@ public class CatalystTests
             await Assert.That(stub).DoesNotContain("-ios");
             // Catalyst 17 is inside the moved range: the library binds as libswiftDarwin.
             await Assert.That(Tbd.Parse(stub)[0].InstallName).IsEqualTo("/usr/lib/swift/libswiftDarwin.dylib");
-            await Assert.That(args).Contains($"-L{linkRoot}/usr/lib/swift");
+            // The search path as given, pointed at the per-link copy (host separators: Path.Combine above).
+            await Assert.That(args).Contains("-L" + Path.Combine(linkRoot, "usr", "lib", "swift"));
         }
         finally
         {
