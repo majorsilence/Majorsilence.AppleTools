@@ -1,0 +1,34 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _CGEventCreate, _CGEventCreateCopy, _CGEventCreateData,
+                        _CGEventCreateFromData, _CGEventCreateKeyboardEvent,
+                        _CGEventCreateMouseEvent, _CGEventCreateScrollWheelEvent2,
+                        _CGEventCreateSourceFromEvent, _CGEventGetDoubleValueField,
+                        _CGEventGetFlags, _CGEventGetIntegerValueField, _CGEventGetLocation,
+                        _CGEventGetTimestamp, _CGEventGetType, _CGEventGetUnflippedLocation,
+                        _CGEventKeyboardGetUnicodeString, _CGEventKeyboardSetUnicodeString,
+                        _CGEventPost, _CGEventPostToPSN, _CGEventPostToPid,
+                        _CGEventSetDoubleValueField, _CGEventSetFlags, _CGEventSetIntegerValueField,
+                        _CGEventSetLocation, _CGEventSetSource, _CGEventSetTimestamp,
+                        _CGEventSetType, _CGEventSourceButtonState,
+                        _CGEventSourceCounterForEventType, _CGEventSourceCreate,
+                        _CGEventSourceFlagsState, _CGEventSourceGetKeyboardType,
+                        _CGEventSourceGetLocalEventsFilterDuringSuppressionState,
+                        _CGEventSourceGetLocalEventsSuppressionInterval,
+                        _CGEventSourceGetPixelsPerLine, _CGEventSourceGetSourceStateID,
+                        _CGEventSourceGetUserData, _CGEventSourceKeyState,
+                        _CGEventSourceSecondsSinceLastEventType, _CGEventSourceSetKeyboardType,
+                        _CGEventSourceSetLocalEventsFilterDuringSuppressionState,
+                        _CGEventSourceSetLocalEventsSuppressionInterval,
+                        _CGEventSourceSetPixelsPerLine, _CGEventSourceSetUserData,
+                        _CGEventTapCreate, _CGEventTapCreateForPSN, _CGEventTapCreateForPid,
+                        _CGEventTapEnable, _CGEventTapIsEnabled, _CGEventTapPostEvent,
+                        _CGGetEventTapList, _CGPreflightListenEventAccess,
+                        _CGPreflightPostEventAccess, _CGRequestListenEventAccess,
+                        _CGRequestPostEventAccess ]
+...

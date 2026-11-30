@@ -10,6 +10,7 @@
     <AppleToolsDir Condition="'$(AppleToolsDir)' == ''">$(_AppleToolsRepo)src/Majorsilence.AppleTools/bin/Release/net8.0/</AppleToolsDir>
     <AppleToolsLauncherDir Condition="'$(AppleToolsLauncherDir)' == ''">$(_AppleToolsRepo)src/launcher/</AppleToolsLauncherDir>
     <AppleToolsSysroot Condition="'$(AppleToolsSysroot)' == ''">$(_AppleToolsRepo)src/sysroot</AppleToolsSysroot>
+    <AppleToolsCatalystSysroot Condition="'$(AppleToolsCatalystSysroot)' == ''">$(_AppleToolsRepo)src/sysroot-maccatalyst</AppleToolsCatalystSysroot>
   </PropertyGroup>
   <Import Project="$(_AppleToolsRepo)src/Majorsilence.AppleTools.Package/build/Majorsilence.AppleTools.targets" />
 </Project>

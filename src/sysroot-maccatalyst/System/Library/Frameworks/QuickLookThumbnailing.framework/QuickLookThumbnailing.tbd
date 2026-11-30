@@ -1,0 +1,11 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/QuickLookThumbnailing.framework/QuickLookThumbnailing'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _QLThumbnailErrorDomain ]
+    objc-classes:     [ QLFileThumbnailRequest, QLThumbnailGenerationRequest, QLThumbnailGenerator,
+                        QLThumbnailProvider, QLThumbnailReply, QLThumbnailRepresentation ]
+...

@@ -1,9 +1,13 @@
 # iOS linker stub sysroot
 
-Mach-O linker stubs (`.tbd` files) for the iOS system libraries and frameworks, so that
-`StuDev.AotAnywhere.Apple` (which consumes these tools) can link `net*-ios` apps without Xcode's SDK
-(`AotAnywhereAppleLinkStubs=true`). Stubs only matter at link time; at run time the real
-libraries on the device or simulator are loaded.
+Mach-O linker stubs (`.tbd` files) for the iOS system libraries and frameworks, so that the
+Majorsilence.AppleTools build targets can link `net*-ios` apps without Xcode's SDK
+(`AppleToolsLinkStubs=true`, the default without an Xcode). Stubs only matter at link time; at run
+time the real libraries on the device or simulator are loaded.
+
+`src/sysroot-maccatalyst` holds the Mac Catalyst stubs, made the same way from the
+Microsoft.MacCatalyst packs and MAUI's Catalyst interop library; the differences are listed at the
+end.
 
 **No Apple SDK file is used to make them.** `eng/generate-apple-ios-sysroot.cs` builds them from
 open-source inputs only, the way Microsoft.iOS's own bindings describe Apple's libraries. The rules
@@ -46,5 +50,22 @@ dotnet run eng/generate-apple-ios-sysroot.cs
 ```
 
 Update the pinned pack versions in that script when new workload or runtime packs ship.
+
+## Mac Catalyst
+
+- Targets `arm64-maccatalyst` and `x86_64-maccatalyst`.
+- Frameworks keep the install names the bindings use (`/System/Library/Frameworks/UIKit.framework/UIKit`).
+  dyld loads the iOSSupport copy (`/System/iOSSupport/System/Library/Frameworks/...`) for a
+  Catalyst process.
+- The Swift overlays of iOS-flavoured frameworks (UIKit, and the iOS versions of MapKit, SceneKit
+  and others: `StubPlatform.MacCatalyst`) are under `System/iOSSupport/usr/lib/swift`, where Mac
+  Catalyst installs them; the link searches that folder first.
+- `_Builtin_float` moved out of `libswiftDarwin` in Mac Catalyst 18, and Swift ships in Catalyst
+  from 13.1.
+
+Checked against Xcode 27's macOS SDK: 99.5% of the stubbed symbols are in the same library there,
+and the rest are reached through a library that re-exports them (Foundation re-exports
+CoreFoundation, AVFoundation re-exports AVFAudio). IBTest linked against these stubs loads the same
+libraries as when linked against the SDK, and passes its self-tests.
 
 These builds are for local development only; see the repository README.

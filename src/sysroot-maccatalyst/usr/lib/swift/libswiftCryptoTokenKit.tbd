@@ -1,0 +1,6 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/usr/lib/swift/libswiftCryptoTokenKit.dylib'
+compatibility-version: 0.0.0
+...

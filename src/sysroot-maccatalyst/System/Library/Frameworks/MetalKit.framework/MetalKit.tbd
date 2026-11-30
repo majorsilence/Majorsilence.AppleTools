@@ -1,0 +1,24 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/MetalKit.framework/MetalKit'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _MTKMetalVertexDescriptorFromModelIO,
+                        _MTKMetalVertexDescriptorFromModelIOWithError,
+                        _MTKMetalVertexFormatFromModelIO, _MTKModelErrorDomain, _MTKModelErrorKey,
+                        _MTKModelIOVertexDescriptorFromMetal,
+                        _MTKModelIOVertexDescriptorFromMetalWithError,
+                        _MTKModelIOVertexFormatFromMetal, _MTKTextureLoaderCubeLayoutVertical,
+                        _MTKTextureLoaderErrorDomain, _MTKTextureLoaderErrorKey,
+                        _MTKTextureLoaderOptionAllocateMipmaps, _MTKTextureLoaderOptionCubeLayout,
+                        _MTKTextureLoaderOptionGenerateMipmaps, _MTKTextureLoaderOptionLoadAsArray,
+                        _MTKTextureLoaderOptionOrigin, _MTKTextureLoaderOptionSRGB,
+                        _MTKTextureLoaderOptionTextureCPUCacheMode,
+                        _MTKTextureLoaderOptionTextureStorageMode,
+                        _MTKTextureLoaderOptionTextureUsage, _MTKTextureLoaderOriginBottomLeft,
+                        _MTKTextureLoaderOriginFlippedVertically, _MTKTextureLoaderOriginTopLeft ]
+    objc-classes:     [ MTKMesh, MTKMeshBuffer, MTKMeshBufferAllocator, MTKSubmesh,
+                        MTKTextureLoader, MTKView ]
+...

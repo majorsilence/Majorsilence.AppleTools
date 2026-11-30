@@ -1,0 +1,13 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/SharedWithYou.framework/SharedWithYou'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _SWCollaborationMetadataTypeIdentifier ]
+    objc-classes:     [ SWAttributionView, SWCollaborationHighlight, SWCollaborationView,
+                        SWHighlight, SWHighlightCenter, SWHighlightChangeEvent,
+                        SWHighlightMembershipEvent, SWHighlightMentionEvent,
+                        SWHighlightPersistenceEvent, SWRemoveParticipantAlertController ]
+...

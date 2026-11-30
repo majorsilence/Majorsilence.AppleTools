@@ -37,9 +37,10 @@
     <None Include="Sdk/Sdk.targets" Pack="true" PackagePath="Sdk" />
     <!-- Compiled with zig on first use by the consumer's targets. -->
     <None Include="../launcher/*.c" Pack="true" PackagePath="tools/launcher" />
-    <!-- The iOS linker stubs (eng/generate-apple-ios-sysroot.cs). NuGet keeps a wildcard
-         item's directory under PackagePath itself. -->
+    <!-- The iOS and Mac Catalyst linker stubs (eng/generate-apple-ios-sysroot.cs). NuGet keeps a
+         wildcard item's directory under PackagePath itself. -->
     <None Include="../sysroot/**/*.tbd;../sysroot/SDKSettings.json" Pack="true" PackagePath="sysroot/" />
+    <None Include="../sysroot-maccatalyst/**/*.tbd;../sysroot-maccatalyst/SDKSettings.json" Pack="true" PackagePath="sysroot-maccatalyst/" />
     <None Include="../../README.md;../../LICENSE;../../LICENSE-MIT;../../LICENSE-APACHE;../../LICENSE-BSD;../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
   </ItemGroup>
 

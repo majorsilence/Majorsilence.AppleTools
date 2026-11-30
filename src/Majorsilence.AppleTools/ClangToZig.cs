@@ -203,6 +203,9 @@ public static class ClangToZig
         if (catalyst && stubs is null)
             zigArgs.Add($"-L{sdk}/System/iOSSupport/usr/lib");
         zigArgs.Add($"-L{libRoot}/usr/lib");
+        // Mac Catalyst's iOS-flavoured Swift overlays (libswiftUIKit) ahead of the macOS ones.
+        if (catalyst)
+            zigArgs.Add($"-L{libRoot}/System/iOSSupport/usr/lib/swift");
         // Swift overlays and other LC_LINKER_OPTION libraries are added by the caller's autolink
         // pass (MachoAutolink), from here. Not -dead_strip_dylibs: like ld64, keep every library
         // the workload names, since managed code can look classes up by name at run time.
@@ -254,7 +257,9 @@ public static class ClangToZig
     /// </summary>
     public static IEnumerable<string> BackDeploymentWarnings(IEnumerable<string> libraries, string target)
     {
-        string os = target[(target.IndexOf("-ios.", StringComparison.Ordinal) + 5)..];
+        // Mac Catalyst versions are iOS's (Swift 5.6's runtime is in both 15.4).
+        var marker = System.Text.RegularExpressions.Regex.Match(target, @"-(ios|maccatalyst)\.");
+        string os = marker.Success ? target[(marker.Index + marker.Length)..] : "";
         if (os.IndexOf('-') is int dash and >= 0)
             os = os[..dash];
         Version.TryParse(os.Contains('.') ? os : os + ".0", out var deployment);

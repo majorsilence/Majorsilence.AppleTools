@@ -45,10 +45,12 @@
          (AppleToolsSignP12File) it is signed with that certificate instead. -->
     <CodesignKey Condition="'$(_AppleToolsActive)' == 'true' and '$(TargetPlatformIdentifier)' == 'MacCatalyst' and '$(CodesignKey)' == '' and '$(AppleToolsSignP12File)' == ''">-</CodesignKey>
 
-    <!-- AppleToolsDir, AppleToolsLauncherDir and AppleToolsSysroot (the tool, the C sources
-         compiled on the build host and the iOS linker stubs) are set by
-         build/Majorsilence.AppleTools.props, or by a source build (test/ios/IBTest). -->
+    <!-- AppleToolsDir, AppleToolsLauncherDir, AppleToolsSysroot and AppleToolsCatalystSysroot (the
+         tool, the C sources compiled on the build host and the iOS and Mac Catalyst linker stubs)
+         are set by build/Majorsilence.AppleTools.props, or by a source build (test/ios/IBTest). -->
     <_AppleToolsDll>$(AppleToolsDir)Majorsilence.AppleTools.dll</_AppleToolsDll>
+    <_AppleToolsLinkSysroot>$(AppleToolsSysroot)</_AppleToolsLinkSysroot>
+    <_AppleToolsLinkSysroot Condition="'$(TargetPlatformIdentifier)' == 'MacCatalyst'">$(AppleToolsCatalystSysroot)</_AppleToolsLinkSysroot>
     <!-- The SDK's own dotnet host (set by the CLI for MSBuild), so the tool runs on the SDK's runtime. -->
     <_AppleToolsDotnetHost>$(DOTNET_HOST_PATH)</_AppleToolsDotnetHost>
     <_AppleToolsDotnetHost Condition="'$(_AppleToolsDotnetHost)' == ''">dotnet</_AppleToolsDotnetHost>
@@ -223,8 +225,10 @@
            Text="apple-tools: Majorsilence.AppleTools.dll was not found in '$(AppleToolsDir)'. It comes from the Majorsilence.AppleTools package, which Majorsilence.AppleTools depends on: run a restore. To use a local build of github.com/majorsilence/Majorsilence.AppleTools instead, set AppleToolsDir to its `dotnet publish src/Majorsilence.AppleTools` output." />
     <Error Condition="!Exists('$(_AppleToolsLauncherSource)') or !Exists('$(_AppleToolsDarwinShimSource)') or !Exists('$(_AppleToolsLibcShimSource)')"
            Text="apple-tools: the launcher and shim sources were not found in '$(AppleToolsLauncherDir)'. Set AppleToolsLauncherDir to the src/launcher folder of Majorsilence.AppleTools, or restore its package." />
-    <Error Condition="'$(AppleToolsLinkStubs)' == 'true' and !Exists('$(AppleToolsSysroot)/SDKSettings.json')"
-           Text="apple-tools: the iOS linker stubs were not found in '$(AppleToolsSysroot)'. Set AppleToolsSysroot to the src/sysroot folder of Majorsilence.AppleTools, or restore its package." />
+    <Error Condition="'$(AppleToolsLinkStubs)' == 'true' and '$(TargetPlatformIdentifier)' != 'MacCatalyst' and !Exists('$(_AppleToolsLinkSysroot)/SDKSettings.json')"
+           Text="apple-tools: the iOS linker stubs were not found in '$(_AppleToolsLinkSysroot)'. Set AppleToolsSysroot to the src/sysroot folder of Majorsilence.AppleTools, or restore its package." />
+    <Error Condition="'$(AppleToolsLinkStubs)' == 'true' and '$(TargetPlatformIdentifier)' == 'MacCatalyst' and !Exists('$(_AppleToolsLinkSysroot)/SDKSettings.json')"
+           Text="apple-tools: the Mac Catalyst linker stubs were not found in '$(_AppleToolsLinkSysroot)'. Set AppleToolsCatalystSysroot to the src/sysroot-maccatalyst folder of Majorsilence.AppleTools, or restore its package." />
   </Target>
 
   <!-- Windows: Process.Start and cmd.exe only run executables, so the wrappers can't be shell
@@ -335,8 +339,8 @@
            27.0 and later warn that it is deprecated, so only older ones get it. -->
       <_AppleToolsEnv Include="MD_APPLE_SDK_ROOT" Value="$(AppleToolsXcodeDir)" Condition="'$(_PackageVersion)' == '' or $([MSBuild]::VersionLessThan('$(_PackageVersion)', '27.0'))" />
       <!-- AppleToolsLinkStubs=true: link against Majorsilence.AppleTools' .tbd stubs
-           (AppleToolsSysroot) instead of the SDK's. -->
-      <_AppleToolsEnv Include="APPLETOOLS_SYSROOT" Value="$(AppleToolsSysroot)" Condition="'$(AppleToolsLinkStubs)' == 'true'" />
+           (AppleToolsSysroot, or AppleToolsCatalystSysroot for Mac Catalyst) instead of the SDK's. -->
+      <_AppleToolsEnv Include="APPLETOOLS_SYSROOT" Value="$(_AppleToolsLinkSysroot)" Condition="'$(AppleToolsLinkStubs)' == 'true'" />
     </ItemGroup>
     <PropertyGroup>
       <!-- The workload's P/Invokes into macOS's C library: the Linux stand-in, or on Windows libc.dll. -->

@@ -1,0 +1,10 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/usr/lib/libz.1.dylib'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _crc32, _deflate, _deflateEnd, _deflateInit2_, _inflate, _inflateEnd,
+                        _inflateInit2_, _inflateReset2 ]
+...

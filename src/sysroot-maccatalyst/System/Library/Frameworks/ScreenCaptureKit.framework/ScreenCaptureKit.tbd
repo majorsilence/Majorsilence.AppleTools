@@ -1,0 +1,20 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/ScreenCaptureKit.framework/ScreenCaptureKit'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _SCStreamErrorDomain, _SCStreamFrameInfoBoundingRect,
+                        _SCStreamFrameInfoContentRect, _SCStreamFrameInfoContentScale,
+                        _SCStreamFrameInfoDirtyRects, _SCStreamFrameInfoDisplayTime,
+                        _SCStreamFrameInfoPresenterOverlayContentRect,
+                        _SCStreamFrameInfoScaleFactor, _SCStreamFrameInfoScreenRect,
+                        _SCStreamFrameInfoStatus, _SCStreamFrameInfoVideoOrientation ]
+    objc-classes:     [ SCClipBufferingOutput, SCContentFilter, SCContentSharingPicker,
+                        SCContentSharingPickerConfiguration, SCDisplay, SCRecordingEditor,
+                        SCRecordingOutput, SCRecordingOutputConfiguration, SCRunningApplication,
+                        SCScreenshotConfiguration, SCScreenshotManager, SCScreenshotOutput,
+                        SCShareableContent, SCShareableContentInfo, SCStream, SCStreamConfiguration,
+                        SCWindow ]
+...

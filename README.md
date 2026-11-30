@@ -20,8 +20,8 @@ apple-tools doctor
 | `src/Majorsilence.AppleTools.Cli` | The same sources packed as the `apple-tools` .NET tool |
 | `src/Majorsilence.AppleTools.Package` | The `Majorsilence.AppleTools` MSBuild SDK: build targets, zig resolver, SDK entry point |
 | `src/launcher` | C sources compiled with zig on the build host: the Windows wrapper launcher, the Windows `libc.dll` shim and the Linux stand-in for the macOS C library |
-| `src/sysroot` | Generated iOS linker stubs (`.tbd`), made from open-source inputs only |
-| `eng/generate-apple-ios-sysroot.cs` | Regenerates `src/sysroot` |
+| `src/sysroot`, `src/sysroot-maccatalyst` | Generated iOS and Mac Catalyst linker stubs (`.tbd`), made from open-source inputs only |
+| `eng/generate-apple-ios-sysroot.cs` | Regenerates both |
 | `tests/Majorsilence.AppleTools.Tests` | Unit tests |
 | `test/ios` | The IBTest app (storyboards and an asset catalog, also used as unit test fixtures) and simulator scripts |
 | `test/mixed` | An iOS app and a StuDev.AotAnywhere macOS tool built in one MSBuild process |
@@ -70,8 +70,8 @@ properties and what is covered.
 | `Majorsilence.AppleTools` | Builds: an MSBuild SDK (`<Sdk Name="Majorsilence.AppleTools" Version="..." />`) |
 
 `Majorsilence.AppleTools` holds the build targets (`build/`), the tool (`tools/`), the launcher
-sources compiled with zig on the build host (`tools/launcher/`) and the linker stubs (`sysroot/`).
-`AppleToolsDir`, `AppleToolsLauncherDir` and `AppleToolsSysroot` point the targets at a local
+sources compiled with zig on the build host (`tools/launcher/`) and the linker stubs (`sysroot/`, `sysroot-maccatalyst/`).
+`AppleToolsDir`, `AppleToolsLauncherDir`, `AppleToolsSysroot` and `AppleToolsCatalystSysroot` point the targets at a local
 build instead. To pack locally:
 
 ```sh
@@ -89,7 +89,7 @@ dotnet build Majorsilence.AppleTools.slnx -c Release
 dotnet run --project tests/Majorsilence.AppleTools.Tests -c Release
 ```
 
-`eng/generate-apple-ios-sysroot.cs` regenerates `src/sysroot` (any host, with zig on `PATH` or
+`eng/generate-apple-ios-sysroot.cs` regenerates `src/sysroot` and `src/sysroot-maccatalyst` (any host, with zig on `PATH` or
 `--zig <path>`); CI fails when the committed stubs differ from its output.
 
 ## License

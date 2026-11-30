@@ -4,12 +4,14 @@
        to use a local build of github.com/majorsilence/Majorsilence.AppleTools instead:
          AppleToolsDir          - `dotnet publish src/Majorsilence.AppleTools` output (Majorsilence.AppleTools.dll)
          AppleToolsLauncherDir  - src/launcher/, the C sources compiled with zig on the build host
-         AppleToolsSysroot      - src/sysroot, the iOS linker stubs (no trailing separator) -->
+         AppleToolsSysroot      - src/sysroot, the iOS linker stubs (no trailing separator)
+         AppleToolsCatalystSysroot - src/sysroot-maccatalyst, the Mac Catalyst linker stubs -->
   <PropertyGroup>
     <_AppleToolsPackageRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..'))</_AppleToolsPackageRoot>
     <AppleToolsDir Condition="'$(AppleToolsDir)' == ''">$(_AppleToolsPackageRoot)tools/</AppleToolsDir>
     <AppleToolsLauncherDir Condition="'$(AppleToolsLauncherDir)' == ''">$(_AppleToolsPackageRoot)tools/launcher/</AppleToolsLauncherDir>
     <AppleToolsSysroot Condition="'$(AppleToolsSysroot)' == ''">$(_AppleToolsPackageRoot)sysroot</AppleToolsSysroot>
+    <AppleToolsCatalystSysroot Condition="'$(AppleToolsCatalystSysroot)' == ''">$(_AppleToolsPackageRoot)sysroot-maccatalyst</AppleToolsCatalystSysroot>
   </PropertyGroup>
 
 </Project>

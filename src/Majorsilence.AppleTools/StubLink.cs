@@ -21,8 +21,8 @@ namespace Majorsilence.AppleTools;
 /// </summary>
 public static class StubLink
 {
-    /// <summary>The targets the stubs declare: device (arm64, arm64e) and simulator.</summary>
-    public static readonly string[] Targets = ["arm64-ios", "arm64e-ios", "arm64-ios-simulator", "x86_64-ios-simulator"];
+    /// <summary>The targets the iOS stubs declare: device (arm64, arm64e) and simulator.</summary>
+    public static string[] Targets => StubPlatform.Ios.Targets;
 
     const string Previous = "$ld$previous$", Hide = "$ld$hide$", Add = "$ld$add$", InstallName = "$ld$install_name$";
 
@@ -96,6 +96,7 @@ public static class StubLink
         sysroot = Path.GetFullPath(sysroot).TrimEnd('/', '\\');
         string linkRoot = linkSysroot.TrimEnd('/', '\\');
         var (minOS, platform) = DeploymentTarget(zigArgs);
+        var targets = StubPlatform.ForPlatformId(platform).Targets;
 
         // One entry per library: aliases (libm.tbd and libdl.tbd are libSystem) share an install name.
         var entries = new List<Entry>();
@@ -127,9 +128,11 @@ public static class StubLink
         {
             var provided = new HashSet<string>(entries.SelectMany(e => e.Exports.Keys), StringComparer.Ordinal);
             var missing = referenced.Where(r => !provided.Contains(r)).ToHashSet(StringComparer.Ordinal);
-            string swiftDir = Path.Combine(sysroot, "usr", "lib", "swift");
-            if (missing.Count > 0 && Directory.Exists(swiftDir))
-                foreach (var file in Directory.EnumerateFiles(swiftDir, "*.tbd").Order(StringComparer.Ordinal))
+            // Mac Catalyst's iOS-flavoured overlays (UIKit's) first, as the link searches them.
+            var swiftDirs = new[] { Path.Combine(sysroot, "System", "iOSSupport", "usr", "lib", "swift"), Path.Combine(sysroot, "usr", "lib", "swift") }
+                .Where(Directory.Exists);
+            if (missing.Count > 0)
+                foreach (var file in swiftDirs.SelectMany(d => Directory.EnumerateFiles(d, "*.tbd").Order(StringComparer.Ordinal)))
                 {
                     var docs = Tbd.Parse(File.ReadAllText(file));
                     if (docs.Count == 0 || entries.Concat(addedOverlays).Any(e => e.StubInstallName == docs[0].InstallName) || !docs[0].Exports.Keys.Any(missing.Contains))
@@ -203,7 +206,7 @@ public static class StubLink
             // Objective-C classes stay undefined, for dyld's flat lookup (see FlatObjCClasses).
             var symbols = e.Chosen.Where(c => !flatObjCClasses || !IsFlatClass(c.Key, e.InstallName))
                 .GroupBy(c => c.Value, c => c.Key).ToDictionary(g => g.Key, g => (IReadOnlyCollection<string>)g.ToList(), StringComparer.Ordinal);
-            string text = Tbd.Write(e.InstallName, Targets, symbols, e.CurrentVersion, e.CompatibilityVersion);
+            string text = Tbd.Write(e.InstallName, targets, symbols, e.CurrentVersion, e.CompatibilityVersion);
             foreach (var rel in e.Rels)
             {
                 string path = Path.Combine(linkRoot, rel);
@@ -307,11 +310,15 @@ public static class StubLink
 
     static bool SameVersion(Version a, Version b) => a.Major == b.Major && Math.Max(a.Minor, 0) == Math.Max(b.Minor, 0);
 
-    // --target=aarch64-ios.15.0[-simulator] -> (15.0, PLATFORM_IOS = 2 | PLATFORM_IOSSIMULATOR = 7)
+    // --target=aarch64-ios.15.0[-simulator] -> (15.0, PLATFORM_IOS = 2 | PLATFORM_IOSSIMULATOR = 7);
+    // --target=aarch64-maccatalyst.17.0 -> (17.0, PLATFORM_MACCATALYST = 6)
     static (Version MinOS, int Platform) DeploymentTarget(IReadOnlyList<string> args)
     {
         string target = args.FirstOrDefault(a => a.StartsWith("--target=", StringComparison.Ordinal))
             ?? throw new AppleToolException("apple-tools: the link has no --target.");
+        int catalyst = target.IndexOf("-maccatalyst.", StringComparison.Ordinal);
+        if (catalyst >= 0)
+            return (Version.TryParse(target[(catalyst + "-maccatalyst.".Length)..], out var c) ? c : new Version(0, 0), StubPlatform.PlatformMacCatalyst);
         bool simulator = target.EndsWith("-simulator", StringComparison.Ordinal);
         string os = target[(target.IndexOf("-ios.", StringComparison.Ordinal) + 5)..];
         if (simulator)

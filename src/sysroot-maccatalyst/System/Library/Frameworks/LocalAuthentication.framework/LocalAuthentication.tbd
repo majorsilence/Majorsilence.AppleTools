@@ -1,0 +1,15 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/LocalAuthentication.framework/LocalAuthentication'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _LAErrorDomain, _LATouchIDAuthenticationMaximumAllowableReuseDuration ]
+    objc-classes:     [ LAAuthenticationRequirement, LABiometryFallbackRequirement, LAContext,
+                        LADomainState, LADomainStateBiometry, LADomainStateCompanion, LAEnvironment,
+                        LAEnvironmentMechanism, LAEnvironmentMechanismBiometry,
+                        LAEnvironmentMechanismCompanion, LAEnvironmentMechanismUserPassword,
+                        LAEnvironmentState, LAPersistedRight, LAPrivateKey, LAPublicKey, LARight,
+                        LARightStore, LASecret ]
+...

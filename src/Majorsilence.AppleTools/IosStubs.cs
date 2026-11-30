@@ -30,6 +30,11 @@ namespace Majorsilence.AppleTools;
 /// </list>
 /// Compatibility versions are 0.0.0 (dyld only requires the installed library's to be at least
 /// the recorded one); current versions are left out.
+///
+/// The same rules make the Mac Catalyst stubs (<see cref="StubPlatform.MacCatalyst"/>) from the
+/// Microsoft.MacCatalyst packs. Its frameworks keep the install names the bindings use
+/// (<c>/System/Library/Frameworks/UIKit.framework/UIKit</c>): dyld loads the iOSSupport copy for a
+/// Catalyst process.
 /// </summary>
 public static class IosStubs
 {
@@ -80,12 +85,17 @@ public static class IosStubs
     /// Libraries split out of another one, with the OS range in which apps must bind to the old
     /// library instead - written as the library-wide <c>$ld$previous$</c> directives Swift's own
     /// build adds (swift stdlib/public/ClangOverlays/linker-support/magic-symbols-for-install-name.c:
-    /// _Builtin_float was part of libswiftDarwin before iOS 18).
+    /// _Builtin_float was part of libswiftDarwin before iOS 18). The range starts at the first OS
+    /// version with Swift (<see cref="StubPlatform.SwiftInOS"/>).
     /// </summary>
-    public static readonly (string Library, string PreviousLibrary, string Start, string End)[] LibraryMoves =
+    public static readonly (string Library, string PreviousLibrary, string End)[] LibraryMoves =
     [
-        ("/usr/lib/swift/libswift_Builtin_float.dylib", "/usr/lib/swift/libswiftDarwin.dylib", "12.2", "18.0"),
+        ("/usr/lib/swift/libswift_Builtin_float.dylib", "/usr/lib/swift/libswiftDarwin.dylib", "18.0"),
     ];
+
+    /// <summary>The install name of Swift's overlay library for <paramref name="module"/>.</summary>
+    public static string SwiftOverlay(string module, StubPlatform platform) =>
+        platform.IosSupportOverlays.Contains(module) ? $"/System/iOSSupport/usr/lib/swift/libswift{module}.dylib" : $"/usr/lib/swift/libswift{module}.dylib";
 
     // Documented C API prefixes of the frameworks the runtime packs' native code calls directly.
     static readonly (string Prefix, string Framework)[] CPrefixes =
@@ -104,7 +114,9 @@ public static class IosStubs
     /// symbols are the union; where versions disagree on a framework mapping the newest wins.</param>
     /// <param name="ZigLibSystem">zig's <c>lib/libc/darwin/libSystem.tbd</c>.</param>
     /// <param name="SdkVersion">The iOS SDK version the workload targets (zig records it in LC_BUILD_VERSION).</param>
-    public sealed record Inputs(IReadOnlyList<string> NativeInputs, IReadOnlyList<string> PlatformAssemblies, string ZigLibSystem, string SdkVersion);
+    /// <param name="Platform">iOS (device and simulator; the default) or Mac Catalyst.</param>
+    public sealed record Inputs(IReadOnlyList<string> NativeInputs, IReadOnlyList<string> PlatformAssemblies, string ZigLibSystem, string SdkVersion,
+        StubPlatform? Platform = null);
 
     public sealed record Result(int Wanted, int Attributed, int Libraries, int Files, IReadOnlyList<string> Unattributed);
 
@@ -150,12 +162,14 @@ public static class IosStubs
         foreach (var s in zigLibSystem)
             Want(s, LibSystem);
 
+        var platform = inputs.Platform ?? StubPlatform.Ios;
         var context = new Context(
             zigLibSystem,
             Autolinked(objects, "-l", "swift"),
             Autolinked(objects, "-framework", ""),
             inputs.PlatformAssemblies.SelectMany(BindingSymbols.FrameworkConstants).ToHashSet(StringComparer.Ordinal),
-            NewestWins(inputs.PlatformAssemblies.Select(BindingSymbols.NamespaceLibraries)));
+            NewestWins(inputs.PlatformAssemblies.Select(BindingSymbols.NamespaceLibraries)))
+        { Platform = platform };
 
         var assigned = new Dictionary<string, Dictionary<string, HashSet<string>>>(StringComparer.Ordinal); // install name -> list key -> symbols
         var unattributed = new List<string>();
@@ -169,15 +183,15 @@ public static class IosStubs
             Add(assigned, library, ListKey(symbol), symbol);
         }
 
-        foreach (var (library, previous, start, end) in LibraryMoves)
-            foreach (int platform in new[] { 2 /* iOS */, 7 /* iOS simulator */ })
-                Add(assigned, library, "symbols", $"$ld$previous${previous}$${platform}${start}${end}$$");
+        foreach (var (library, previous, end) in LibraryMoves)
+            foreach (int id in platform.PlatformIds)
+                Add(assigned, library, "symbols", $"$ld$previous${previous}$${id}${platform.SwiftInOS}${end}$$");
 
         // Every library a link line may name gets a stub, even without symbols: the workload
         // passes -framework for each binding namespace an app uses, and -l for /usr/lib ones.
         foreach (var library in context.Frameworks.Concat(UsrLib.Values)
-                     .Concat(context.SwiftOverlays.Select(o => $"/usr/lib/swift/lib{o}.dylib"))
-                     .Concat(HistoricalOverlays.Select(m => $"/usr/lib/swift/libswift{m}.dylib"))
+                     .Concat(context.SwiftOverlays.Select(o => SwiftOverlay(o["swift".Length..], platform)))
+                     .Concat(HistoricalOverlays.Concat(platform.IosSupportOverlays).Select(m => SwiftOverlay(m, platform)))
                      .Concat(context.AutolinkFrameworks.Select(FrameworkPath)))
             assigned.TryAdd(library, new(StringComparer.Ordinal));
 
@@ -187,7 +201,7 @@ public static class IosStubs
         int files = 0;
         foreach (var (library, kinds) in assigned)
         {
-            string text = Tbd.Write(library, StubLink.Targets, kinds.ToDictionary(k => k.Key, k => (IReadOnlyCollection<string>)k.Value), compatibilityVersion: "0.0.0");
+            string text = Tbd.Write(library, platform.Targets, kinds.ToDictionary(k => k.Key, k => (IReadOnlyCollection<string>)k.Value), compatibilityVersion: "0.0.0");
             foreach (var rel in StubPaths(library))
             {
                 string path = Path.Combine(output, rel);
@@ -218,7 +232,10 @@ public static class IosStubs
         IReadOnlySet<string> SwiftOverlays,       // "swiftFoundation" for every -lswiftFoundation the inputs autolink
         IReadOnlySet<string> AutolinkFrameworks,  // "StoreKit" for every -framework StoreKit they autolink
         IReadOnlySet<string> Frameworks,          // Microsoft.iOS ObjCRuntime.Constants framework paths
-        IReadOnlyDictionary<string, string> NamespaceLibraries);
+        IReadOnlyDictionary<string, string> NamespaceLibraries)
+    {
+        public StubPlatform Platform { get; init; } = StubPlatform.Ios;
+    }
 
     /// <summary>The library a symbol is attributed to, or null when no rule applies (symbols the app defines itself).</summary>
     public static string? Attribute(string symbol, string? namedLibrary, Context context)
@@ -266,7 +283,9 @@ public static class IosStubs
         {
             string lib = s[forceLoad.Length..];
             // Toolchain-only static libraries; the link step supplies placeholders.
-            return lib.StartsWith("swiftCompatibility", StringComparison.Ordinal) ? null : $"/usr/lib/swift/lib{lib}.dylib";
+            if (lib.StartsWith("swiftCompatibility", StringComparison.Ordinal))
+                return null;
+            return lib.StartsWith("swift", StringComparison.Ordinal) ? SwiftOverlay(lib["swift".Length..], context.Platform) : $"/usr/lib/swift/lib{lib}.dylib";
         }
         if (s.StartsWith("_swift_", StringComparison.Ordinal) || s.StartsWith("__swift_", StringComparison.Ordinal))
             return "/usr/lib/swift/libswiftCore.dylib";
@@ -279,12 +298,12 @@ public static class IosStubs
             string module = m.Groups[2].Value[..n];
             if (module == "main")
                 return null; // the app's own Swift code
-            if (HistoricalOverlays.Contains(module))
-                return $"/usr/lib/swift/libswift{module}.dylib";
+            if (HistoricalOverlays.Contains(module) || context.Platform.IosSupportOverlays.Contains(module))
+                return SwiftOverlay(module, context.Platform);
             if (module == "_Concurrency")
                 return "/usr/lib/swift/libswift_Concurrency.dylib";
             if (context.SwiftOverlays.Contains("swift" + module))
-                return $"/usr/lib/swift/libswift{module}.dylib";
+                return SwiftOverlay(module, context.Platform);
             if (context.AutolinkFrameworks.Contains(module))
                 return FrameworkPath(module);
             // Not a module any input links: a standard-library entity (associated types such as RawValue).

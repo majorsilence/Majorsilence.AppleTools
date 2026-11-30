@@ -1,0 +1,23 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/GameKit.framework/GameKit'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _GKErrorDomain, _GKExchangeTimeoutDefault, _GKExchangeTimeoutNone,
+                        _GKGameSessionErrorDomain, _GKPlayerAuthenticationDidChangeNotificationName,
+                        _GKPlayerDidChangeNotificationName, _GKPlayerIDNoLongerAvailable,
+                        _GKTurnTimeoutDefault, _GKTurnTimeoutNone, _GKVoiceChatServiceErrorDomain ]
+    objc-classes:     [ GKAccessPoint, GKAchievement, GKAchievementChallenge,
+                        GKAchievementDescription, GKBasePlayer, GKChallenge, GKChallengeDefinition,
+                        GKChallengeEventHandler, GKCloudPlayer, GKGameActivity,
+                        GKGameActivityDefinition, GKGameCenterViewController, GKGameSession,
+                        GKInvite, GKLeaderboard, GKLeaderboardEntry, GKLeaderboardScore,
+                        GKLeaderboardSet, GKLocalPlayer, GKMatch, GKMatchRequest, GKMatchedPlayers,
+                        GKMatchmaker, GKMatchmakerViewController, GKNotificationBanner, GKPlayer,
+                        GKSavedGame, GKScore, GKScoreChallenge, GKSession, GKTurnBasedEventHandler,
+                        GKTurnBasedExchange, GKTurnBasedExchangeReply, GKTurnBasedMatch,
+                        GKTurnBasedMatchmakerViewController, GKTurnBasedParticipant, GKVoiceChat,
+                        GKVoiceChatService ]
+...

@@ -1,0 +1,13 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/ExternalAccessory.framework/ExternalAccessory'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _EAAccessoryDidConnectNotification, _EAAccessoryDidDisconnectNotification,
+                        _EAAccessoryKey, _EAAccessorySelectedKey,
+                        _EABluetoothAccessoryPickerErrorDomain ]
+    objc-classes:     [ EAAccessory, EAAccessoryManager, EASession, EAWiFiUnconfiguredAccessory,
+                        EAWiFiUnconfiguredAccessoryBrowser ]
+...

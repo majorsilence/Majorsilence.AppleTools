@@ -1,0 +1,10 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/CoreAudioKit.framework/CoreAudioKit'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    objc-classes:     [ AUAudioUnitViewConfiguration, AUGenericViewController, AUViewController,
+                        CABTMIDICentralViewController, CABTMIDILocalPeripheralViewController ]
+...

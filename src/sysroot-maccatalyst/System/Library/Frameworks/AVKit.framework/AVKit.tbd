@@ -1,0 +1,22 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/AVKit.framework/AVKit'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _AVKitErrorDomain ]
+    objc-classes:     [ AVCaptureEvent, AVCaptureEventInteraction,
+                        AVLegibleMediaOptionsMenuController, AVPictureInPictureController,
+                        AVPictureInPictureControllerContentSource,
+                        AVPictureInPictureVideoCallViewController, AVPlaybackSpeed,
+                        AVPlaybackUserInterfaceContentArtwork,
+                        AVPlaybackUserInterfaceContentMetadata,
+                        AVPlaybackUserInterfaceContentMetadataTemplate,
+                        AVPlaybackUserInterfaceContentURLArtwork,
+                        AVPlaybackUserInterfaceContentVideoProperties,
+                        AVPlaybackUserInterfaceMediaSelectionOption,
+                        AVPlaybackUserInterfacePlaybackPosition,
+                        AVPlaybackUserInterfaceTimelineSegment, AVPlayerViewController,
+                        AVRoutePickerView ]
+...

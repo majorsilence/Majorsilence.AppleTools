@@ -87,12 +87,12 @@ jobs:
       - name: Check for changes
         shell: bash
         run: |
-          if ! git diff --quiet -- src/sysroot || [ -n "$(git status --porcelain -- src/sysroot)" ]; then
+          if ! git diff --quiet -- src/sysroot src/sysroot-maccatalyst || [ -n "$(git status --porcelain -- src/sysroot src/sysroot-maccatalyst)" ]; then
             {
-              echo "### src/sysroot is out of date"
+              echo "### src/sysroot or src/sysroot-maccatalyst is out of date"
               echo "Run \`dotnet run eng/generate-apple-ios-sysroot.cs\` and commit the result."
               echo '```'
-              git status --short -- src/sysroot | head -50
+              git status --short -- src/sysroot src/sysroot-maccatalyst | head -50
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
             exit 1

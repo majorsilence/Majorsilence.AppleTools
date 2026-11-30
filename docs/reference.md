@@ -197,9 +197,10 @@ dotnet build -c Release -r maccatalyst-arm64 -p:_IsPublishing=true \
 
 zig compiles and links for Catalyst (`aarch64-maccatalyst`), the asset catalog compiler writes
 1x/2x images and an `.icns` app icon, and the Mac bundle layout (`Contents/...`, nested code such as
-`PlugIns/*.appex` sealed by hash) is signed ad hoc, byte for byte as Apple's codesign does. Building
-Catalyst apps **off a Mac** needs Catalyst linker stubs, generated headers and a stand-in macOS
-Xcode, which are not done yet. Signing a Catalyst app that contains nested code with a certificate
+`PlugIns/*.appex` sealed by hash) is signed ad hoc, byte for byte as Apple's codesign does. The link can
+use the package's Mac Catalyst stubs instead of the SDK's libraries (`-p:AppleToolsLinkStubs=true`).
+Building Catalyst apps **off a Mac** also needs generated headers and a stand-in macOS Xcode, which
+are not done yet. Signing a Catalyst app that contains nested code with a certificate
 is not supported yet either.
 
 ## Properties
@@ -210,7 +211,7 @@ is not supported yet either.
 | `AppleToolsForce` | `false` | Use these tools on a Mac with Xcode too (to test the off-Mac path) |
 | `AppleToolsXcodeDir` | a generated stand-in | An installed `Xcode.app` to use instead (on a Mac) |
 | `AppleToolsGeneratedHeaders`, `AppleToolsLinkStubs` | `true` without an Xcode | Compile against generated declarations and link against the package's stubs instead of an SDK |
-| `AppleToolsDir`, `AppleToolsLauncherDir`, `AppleToolsSysroot` | the package's own | A local build of the tool, its launcher sources and link stubs |
+| `AppleToolsDir`, `AppleToolsLauncherDir`, `AppleToolsSysroot`, `AppleToolsCatalystSysroot` | the package's own | A local build of the tool, its launcher sources and the iOS and Mac Catalyst link stubs |
 | `AppleToolsZigVersion` | the package's pin | The `Vezel.Zig.Toolsets` version to restore |
 | `UseExternalZig` | `false` | Use `zig` from `PATH` instead of the restored toolset |
 

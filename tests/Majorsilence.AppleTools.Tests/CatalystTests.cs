@@ -46,6 +46,83 @@ public class CatalystTests
         await Assert.That(inv.Args).DoesNotContain("-iframework");
     }
 
+    static readonly IosStubs.Context CatalystContext = new(
+        ZigLibSystem: new HashSet<string>(),
+        SwiftOverlays: new HashSet<string> { "swiftUIKit", "swiftFoundation" },
+        AutolinkFrameworks: new HashSet<string>(),
+        Frameworks: new HashSet<string> { "/System/Library/Frameworks/UIKit.framework/UIKit" },
+        NamespaceLibraries: new Dictionary<string, string>())
+    { Platform = StubPlatform.MacCatalyst };
+
+    [Test]
+    public async Task CatalystSwiftOverlaysOfIosFrameworksAreInIosSupport()
+    {
+        await Assert.That(IosStubs.Attribute("_$s5UIKit17UIApplicationMainys5Int32VAD_SpySpys4Int8VGGSgSSSgAJtF", null, CatalystContext))
+            .IsEqualTo("/System/iOSSupport/usr/lib/swift/libswiftUIKit.dylib");
+        await Assert.That(IosStubs.Attribute("__swift_FORCE_LOAD_$_swiftUIKit", null, CatalystContext))
+            .IsEqualTo("/System/iOSSupport/usr/lib/swift/libswiftUIKit.dylib");
+        // macOS's own overlays, and frameworks by the bindings' (unversioned) install names.
+        await Assert.That(IosStubs.Attribute("_$s10Foundation4DataVMn", null, CatalystContext)).IsEqualTo("/usr/lib/swift/libswiftFoundation.dylib");
+        await Assert.That(IosStubs.Attribute("_UIApplicationMain", "/System/Library/Frameworks/UIKit.framework/UIKit", CatalystContext))
+            .IsEqualTo("/System/Library/Frameworks/UIKit.framework/UIKit");
+        await Assert.That(IosStubs.StubPaths("/System/iOSSupport/usr/lib/swift/libswiftUIKit.dylib"))
+            .IsEquivalentTo(["System/iOSSupport/usr/lib/swift/libswiftUIKit.tbd"]);
+    }
+
+    [Test]
+    public async Task CatalystStubsDeclareCatalystTargetsAndItsSwiftRange()
+    {
+        string root = Path.Combine(TestPaths.RepoRoot, "src", "sysroot-maccatalyst");
+        string uikit = File.ReadAllText(Path.Combine(root, "System", "Library", "Frameworks", "UIKit.framework", "UIKit.tbd"));
+        await Assert.That(uikit).Contains("targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]");
+        await Assert.That(Tbd.Parse(uikit)[0].InstallName).IsEqualTo("/System/Library/Frameworks/UIKit.framework/UIKit");
+        await Assert.That(File.Exists(Path.Combine(root, "System", "iOSSupport", "usr", "lib", "swift", "libswiftUIKit.tbd"))).IsTrue();
+        // As the SDK's libswift_Builtin_float: part of libswiftDarwin before Mac Catalyst 18.
+        await Assert.That(File.ReadAllText(Path.Combine(root, "usr", "lib", "swift", "libswift_Builtin_float.tbd")))
+            .Contains("$ld$previous$/usr/lib/swift/libswiftDarwin.dylib$$6$13.1$18.0$$");
+    }
+
+    [Test]
+    public async Task CatalystStubLinksWriteCatalystTargetsAndApplyItsDirectives()
+    {
+        string root = Directory.CreateTempSubdirectory("appletools-catsysroot-").FullName;
+        string linkRoot = Path.Combine(Path.GetTempPath(), "appletools-catlink-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string lib = Path.Combine(root, "usr", "lib", "swift");
+            Directory.CreateDirectory(lib);
+            File.WriteAllText(Path.Combine(lib, "libswift_Builtin_float.tbd"), Tbd.Write("/usr/lib/swift/libswift_Builtin_float.dylib", StubPlatform.MacCatalyst.Targets,
+                new Dictionary<string, IReadOnlyCollection<string>> { ["symbols"] = ["_f", "$ld$previous$/usr/lib/swift/libswiftDarwin.dylib$$6$13.1$18.0$$"] },
+                compatibilityVersion: "0.0.0"));
+            var args = StubLink.Prepare(["--target=aarch64-maccatalyst.17.0", $"-L{lib}", "-lswift_Builtin_float", "main.o"], root, linkRoot);
+
+            var stub = File.ReadAllText(Path.Combine(linkRoot, "usr", "lib", "swift", "libswift_Builtin_float.tbd"));
+            await Assert.That(stub).Contains("arm64-maccatalyst");
+            await Assert.That(stub).DoesNotContain("-ios");
+            // Catalyst 17 is inside the moved range: the library binds as libswiftDarwin.
+            await Assert.That(Tbd.Parse(stub)[0].InstallName).IsEqualTo("/usr/lib/swift/libswiftDarwin.dylib");
+            await Assert.That(args).Contains($"-L{linkRoot}/usr/lib/swift");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+            if (Directory.Exists(linkRoot))
+                Directory.Delete(linkRoot, recursive: true);
+        }
+    }
+
+    [Test]
+    public async Task CatalystStubLinksSearchIosSupportSwiftFirst()
+    {
+        var inv = ClangToZig.Translate("clang++", ["-target", "arm64-apple-ios17.0-macabi", "-isysroot", Sdk, "main.o", "-o", "IBTest"],
+            stubs: new LinkStubs("/stubs", "/X"));
+        var args = inv.Args.ToList();
+        await Assert.That(args.IndexOf("-L/stubs/System/iOSSupport/usr/lib/swift")).IsGreaterThanOrEqualTo(0);
+        await Assert.That(args.IndexOf("-L/stubs/System/iOSSupport/usr/lib/swift")).IsLessThan(args.IndexOf("-L/stubs/usr/lib/swift"));
+        await Assert.That(ClangToZig.BackDeploymentWarnings(["swiftCompatibility56"], "--target=aarch64-maccatalyst.17.0")).IsEmpty();
+        await Assert.That(ClangToZig.BackDeploymentWarnings(["swiftCompatibility56"], "--target=aarch64-maccatalyst.15.0").Single()).Contains("before 15.4");
+    }
+
     [Test]
     public async Task CatalystLinksSearchIosSupportLibraries()
     {

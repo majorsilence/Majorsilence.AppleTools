@@ -1,0 +1,19 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/NearbyInteraction.framework/NearbyInteraction'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _NIAlgorithmConvergenceStatusReasonDescription,
+                        _NIAlgorithmConvergenceStatusReasonInsufficientHorizontalSweep,
+                        _NIAlgorithmConvergenceStatusReasonInsufficientLighting,
+                        _NIAlgorithmConvergenceStatusReasonInsufficientMovement,
+                        _NIAlgorithmConvergenceStatusReasonInsufficientVerticalSweep,
+                        _NIErrorDomain, _NINearbyObjectAngleNotAvailable,
+                        _NINearbyObjectDirectionNotAvailable, _NINearbyObjectDistanceNotAvailable,
+                        _NINearbyObjectWorldTransformNotAvailable ]
+    objc-classes:     [ NIAlgorithmConvergence, NIConfiguration, NIDiscoveryToken,
+                        NINearbyAccessoryConfiguration, NINearbyObject, NINearbyPeerConfiguration,
+                        NISession ]
+...
