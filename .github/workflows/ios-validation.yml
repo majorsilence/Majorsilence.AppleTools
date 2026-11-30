@@ -121,22 +121,26 @@ jobs:
             -p:AppleToolsSignP12File="$s/dev.p12" -p:AppleToolsSignP12PasswordFile="$s/dev.p12.password" \
             -p:AppleToolsProvisioningProfile="$s/test.mobileprovision"
 
-      # Several RuntimeIdentifiers: the workload builds each, then joins them with lipo (off a Mac, ours).
-      - name: Universal simulator build
-        if: matrix.host != 'macos' && matrix.workload == '27.0.10722'
-        # Without the share extension: the workload can't merge per-architecture extensions (see IBTest.csproj).
-        run: dotnet build test/ios/IBTest -c Release -p:_IsPublishing=true -p:AppleToolsForce=true -p:IBTestShareExtension=false "-p:RuntimeIdentifiers=\"iossimulator-arm64;iossimulator-x64\""
-
+      # Before the universal build below: it builds each architecture into the same
+      # bin/.../iossimulator-<arch>/IBTest.app folders (unsigned intermediates), which would
+      # replace the simulator app built above.
       - name: Collect
         run: |
           set -eu
           mkdir -p out
           tar czf out/IBTest-sim.tar.gz -C test/ios/IBTest/bin/Release/net10.0-ios/iossimulator-arm64 IBTest.app
           cp test/ios/IBTest/bin/Release/net10.0-ios/ios-arm64/publish/IBTest.ipa out/
-          if [ -d test/ios/IBTest/bin/Release/net10.0-ios/IBTest.app ]; then
-            tar czf out/IBTest-universal.tar.gz -C test/ios/IBTest/bin/Release/net10.0-ios IBTest.app
-          fi
           echo "${{ matrix.experimental }}" > out/experimental
+
+      # Several RuntimeIdentifiers: the workload builds each, then joins them with lipo (off a Mac, ours).
+      - name: Universal simulator build
+        if: matrix.host != 'macos' && matrix.workload == '27.0.10722'
+        # Without the share extension: the workload can't merge per-architecture extensions (see IBTest.csproj).
+        run: dotnet build test/ios/IBTest -c Release -p:_IsPublishing=true -p:AppleToolsForce=true -p:IBTestShareExtension=false "-p:RuntimeIdentifiers=\"iossimulator-arm64;iossimulator-x64\""
+
+      - name: Collect the universal app
+        if: matrix.host != 'macos' && matrix.workload == '27.0.10722'
+        run: tar czf out/IBTest-universal.tar.gz -C test/ios/IBTest/bin/Release/net10.0-ios IBTest.app
 
       - uses: actions/upload-artifact@v7
         with:
