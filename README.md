@@ -37,7 +37,9 @@ For people setting up a machine (`apple-tools <command>`; `apple-tools help` lis
 | `install-workload` | Installs the iOS (and, with `--platforms maccatalyst`, Mac Catalyst) workload's packs on any host, including Linux |
 | `signing-request` | Makes a private key and certificate signing request for the Apple Developer portal |
 | `signing-import` | Combines the portal's certificate with that key into the `.p12` builds sign with |
+| `provision` | Sets up development signing through the App Store Connect API: certificate, app ID, device and profile |
 | `profile-dump` | Shows what a provisioning profile covers, and checks a certificate and bundle ID against it |
+| `device` | Lists connected devices, installs, starts and logs apps (with pymobiledevice3, libimobiledevice or Xcode's devicectl); `dotnet run` uses it |
 
 The Xcode stand-ins builds run:
 

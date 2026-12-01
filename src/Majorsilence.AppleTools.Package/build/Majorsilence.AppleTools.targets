@@ -107,6 +107,11 @@
        IsMacEnabled is set here, before the workload's props read it (they keep a preset value),
        and the remote-build switch is turned off once the Windows layer has set it (below), so
        no build session exists and the connection targets (_SayHello, ...) skip themselves. -->
+  <!-- `dotnet run`: install and start the app with `apple-tools device run` (Majorsilence.AppleTools.Run.targets). -->
+  <PropertyGroup Condition="'$(_AppleToolsActive)' == 'true'">
+    <AfterMicrosoftNETSdkTargets>$(AfterMicrosoftNETSdkTargets);$(MSBuildThisFileDirectory)Majorsilence.AppleTools.Run.targets</AfterMicrosoftNETSdkTargets>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(_AppleToolsActive)' == 'true' and $([MSBuild]::IsOSPlatform('Windows'))">
     <IsMacEnabled>true</IsMacEnabled>
     <IsRemoteBuild>false</IsRemoteBuild>

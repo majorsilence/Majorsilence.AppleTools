@@ -15,12 +15,14 @@ public sealed record SigningIdentity(X509Certificate2 Certificate, X509Certifica
 /// <param name="EntitlementsXml">The entitlements plist, embedded verbatim (slot 5); its DER form goes in slot 7.</param>
 /// <param name="InfoPlist">The bundle's Info.plist bytes (slot 1), for a bundle's main executable.</param>
 /// <param name="CodeResources">The bundle's _CodeSignature/CodeResources bytes (slot 3), for a bundle's main executable.</param>
+/// <param name="HardenedRuntime">codesign --options runtime: the hardened runtime flag, and the SDK version the code was built with (code directory v0x20500).</param>
 public sealed record SignOptions(
     string Identifier,
     SigningIdentity? Identity = null,
     byte[]? EntitlementsXml = null,
     byte[]? InfoPlist = null,
-    byte[]? CodeResources = null);
+    byte[]? CodeResources = null,
+    bool HardenedRuntime = false);
 
 /// <summary>
 /// Embeds a code signature into a 64-bit Mach-O (each slice of a universal one), laid out as codesign does for iOS:
@@ -54,6 +56,8 @@ public static class MachoSigner
     const int PageShift16K = 14, PageShift4K = 12;
     const uint LcBuildVersion = 0x32, LcVersionMinIPhoneOS = 0x25, LcVersionMinTvOS = 0x2f, LcVersionMinWatchOS = 0x30, CpuTypeArm64 = 0x0100000c;
     const int CodeDirectoryHeaderSize = 88;   // through execSegFlags (version 0x20400)
+    const int RuntimeFieldsSize = 8;          // runtime, preEncryptOffset (version 0x20500)
+    const uint CsRuntime = 0x10000;
     const int HashSize = 32;
     const byte HashTypeSha256 = 2;
     const ulong LinkeditVmAlign = 0x4000;
@@ -200,7 +204,8 @@ public static class MachoSigner
         int pageShift = layout.PageShift;
         int nCodeSlots = (int)((codeLimit + (1u << pageShift) - 1) >> pageShift);
         string? teamId = options.Identity?.TeamId;
-        int cdSize = CodeDirectoryHeaderSize + Encoding.UTF8.GetByteCount(options.Identifier) + 1
+        uint? runtimeVersion = options.HardenedRuntime ? SdkVersion(macho) : null;
+        int cdSize = CodeDirectoryHeaderSize + (runtimeVersion is null ? 0 : RuntimeFieldsSize) + Encoding.UTF8.GetByteCount(options.Identifier) + 1
             + (teamId is null ? 0 : Encoding.UTF8.GetByteCount(teamId) + 1)
             + (nSpecialSlots + nCodeSlots) * HashSize;
 
@@ -218,7 +223,10 @@ public static class MachoSigner
         }
         blobTypes.Add(SlotSignature);
         int superBlobHeader = 12 + 8 * blobTypes.Count;
-        uint dataSize = Align((uint)(superBlobHeader + nonCmsSize + 8 + (options.Identity is null ? AdhocSignatureReserve : SignatureReserve)), 16);
+        // codesign sizes the space before it adds the hardened runtime's 8 header bytes (checked
+        // against Apple's codesign --options runtime): they come out of its 8 spare bytes.
+        int estimate = nonCmsSize - (runtimeVersion is null ? 0 : RuntimeFieldsSize);
+        uint dataSize = Align((uint)(superBlobHeader + estimate + 8 + (options.Identity is null ? AdhocSignatureReserve : SignatureReserve)), 16);
 
         // Fix the layout first (it is part of the hashed header), then hash.
         // codesign writes the new signature over the old one in place: what lies beyond the new
@@ -238,7 +246,7 @@ public static class MachoSigner
             execSegFlags |= CsExecSegAllowUnsigned;
 
         var cd = CodeDirectory(output.AsSpan(0, (int)codeLimit), pageShift, options.Identifier, teamId, special, nSpecialSlots, nCodeSlots,
-            flags: options.Identity is null ? CsAdhoc : 0, layout.TextFileSize, execSegFlags);
+            flags: (options.Identity is null ? CsAdhoc : 0) | (runtimeVersion is null ? 0 : CsRuntime), layout.TextFileSize, execSegFlags, runtimeVersion);
 
         var cms = options.Identity is null ? Blob(CsMagicBlobWrapper, []) : Blob(CsMagicBlobWrapper, Cms(cd, options.Identity));
 
@@ -256,15 +264,30 @@ public static class MachoSigner
         return output;
     }
 
+    /// <summary>The SDK version in LC_BUILD_VERSION (xxxx.yy.zz nibbles), 0 when there is none.</summary>
+    static uint SdkVersion(byte[] macho)
+    {
+        uint ncmds = BinaryPrimitives.ReadUInt32LittleEndian(macho.AsSpan(16));
+        int off = 32;
+        for (uint i = 0; i < ncmds && off + 8 <= macho.Length; i++)
+        {
+            uint cmd = BinaryPrimitives.ReadUInt32LittleEndian(macho.AsSpan(off)), size = BinaryPrimitives.ReadUInt32LittleEndian(macho.AsSpan(off + 4));
+            if (cmd == LcBuildVersion)
+                return BinaryPrimitives.ReadUInt32LittleEndian(macho.AsSpan(off + 16));
+            off += (int)size;
+        }
+        return 0;
+    }
+
     /// <summary>The CDHash: the first 20 bytes of the SHA-256 of the CodeDirectory blob.</summary>
     public static byte[] CdHash(byte[] codeDirectory) => SHA256.HashData(codeDirectory)[..20];
 
     static byte[] CodeDirectory(ReadOnlySpan<byte> code, int pageShift, string identifier, string? teamId, SortedDictionary<uint, byte[]> special,
-        int nSpecialSlots, int nCodeSlots, uint flags, ulong execSegLimit, ulong execSegFlags)
+        int nSpecialSlots, int nCodeSlots, uint flags, ulong execSegLimit, ulong execSegFlags, uint? runtimeVersion = null)
     {
         var ident = Encoding.UTF8.GetBytes(identifier);
         var team = teamId is null ? null : Encoding.UTF8.GetBytes(teamId);
-        int identOffset = CodeDirectoryHeaderSize;
+        int identOffset = CodeDirectoryHeaderSize + (runtimeVersion is null ? 0 : RuntimeFieldsSize);
         int teamOffset = team is null ? 0 : identOffset + ident.Length + 1;
         int hashOffset = (team is null ? identOffset + ident.Length + 1 : teamOffset + team.Length + 1) + nSpecialSlots * HashSize;
         int length = hashOffset + nCodeSlots * HashSize;
@@ -273,7 +296,7 @@ public static class MachoSigner
         var s = cd.AsSpan();
         BinaryPrimitives.WriteUInt32BigEndian(s, CsMagicCodeDirectory);
         BinaryPrimitives.WriteUInt32BigEndian(s[4..], (uint)length);
-        BinaryPrimitives.WriteUInt32BigEndian(s[8..], 0x20400);
+        BinaryPrimitives.WriteUInt32BigEndian(s[8..], runtimeVersion is null ? 0x20400u : 0x20500u);
         BinaryPrimitives.WriteUInt32BigEndian(s[12..], flags);
         BinaryPrimitives.WriteUInt32BigEndian(s[16..], (uint)hashOffset);
         BinaryPrimitives.WriteUInt32BigEndian(s[20..], (uint)identOffset);
@@ -289,6 +312,8 @@ public static class MachoSigner
         // spare3 (52), codeLimit64 (56), execSegBase (64)
         BinaryPrimitives.WriteUInt64BigEndian(s[72..], execSegLimit);
         BinaryPrimitives.WriteUInt64BigEndian(s[80..], execSegFlags);
+        if (runtimeVersion is uint rv)
+            BinaryPrimitives.WriteUInt32BigEndian(s[88..], rv);               // runtime; preEncryptOffset (92) stays 0
 
         ident.CopyTo(cd, identOffset);
         team?.CopyTo(cd, teamOffset);

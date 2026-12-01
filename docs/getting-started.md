@@ -81,7 +81,25 @@ Device builds (below) run on your iPhone or iPad directly.
 ## 5. Signing for your devices
 
 A device build needs an Apple Development certificate (as a `.p12`) and a development
-provisioning profile. Without a Mac's Keychain Access:
+provisioning profile.
+
+**With a paid developer account, in one step:** make an App Store Connect API key (App Store
+Connect > Users and Access > Integrations > App Store Connect API, role Developer or higher;
+download `AuthKey_<id>.p8` and note the key ID and issuer ID), connect the device, then:
+
+```sh
+apple-tools provision --key-id <key id> --issuer-id <issuer id> --key AuthKey_<id>.p8 \
+  --bundle-id com.example.myapp --out signing
+```
+
+It makes a new Apple Development certificate (or uses yours: `--p12 dev.p12 --password-file
+dev.p12.password`), registers the app ID and the connected device (or `--udid <udid>`), and writes
+`signing/dev.p12`, its password file and a development profile for every device on the account,
+then prints the build command. Run it again after adding a device. The key can change your
+account, so keep the `.p8` private.
+
+**Without an API key** (or with a free account, whose profiles only Xcode can make), by hand,
+still without a Mac's Keychain Access:
 
 1. **Make a key and a certificate signing request.**
 
@@ -134,13 +152,36 @@ provisioning profile. Without a Mac's Keychain Access:
 
    The `.ipa` is under `bin/Release/net10.0-ios/ios-arm64/publish/`.
 
-## 6. Install on a device
+## 6. Install and run
 
-Until `apple-tools` installs apps itself, use
-[libimobiledevice](https://libimobiledevice.org/) (`ideviceinstaller -i MyApp.ipa`, packaged for
-most Linux distributions and Homebrew) or [pymobiledevice3](https://github.com/doronz88/pymobiledevice3)
-(`pymobiledevice3 apps install MyApp.ipa`). On Windows, both need Apple's device drivers, which
-iTunes or the Apple Devices app installs.
+`dotnet run` builds the app, installs it and starts it, with its output in the terminal:
+
+```sh
+dotnet run -c Release -r ios-arm64 -p:PublishAot=true -p:_IsPublishing=true \
+  -p:AppleToolsSignP12File=dev.p12 -p:AppleToolsSignP12PasswordFile=dev.p12.password \
+  -p:AppleToolsProvisioningProfile=dev.mobileprovision
+```
+
+It installs on the connected iPhone or iPad (with several, pick one: `dotnet run --device <udid>`,
+or `-p:AppleToolsDevice=<udid>`). A simulator build (`-r iossimulator-arm64`) runs in the iOS
+simulator, which only exists on a Mac with Xcode.
+
+Talking to the device needs a device tool, used if installed:
+[pymobiledevice3](https://github.com/doronz88/pymobiledevice3) (`pipx install pymobiledevice3`;
+the only one that can start apps on iOS 17 and later off a Mac, through a tunnel it opens with
+`sudo pymobiledevice3 remote tunneld`), [libimobiledevice](https://libimobiledevice.org/)
+(`ideviceinstaller`, packaged for most Linux distributions and Homebrew; installs on any iOS
+version, starts apps only before iOS 17), or on a Mac Xcode's `devicectl`. On Windows,
+pymobiledevice3 and libimobiledevice need Apple's device drivers, which iTunes or the Apple Devices
+app installs. The same is available directly:
+
+```sh
+apple-tools device list                         # connected devices
+apple-tools device run bin/.../MyApp.app        # install and start (.app or .ipa)
+apple-tools device install MyApp.ipa
+apple-tools device launch com.example.myapp --console
+apple-tools device log                          # the device's log
+```
 
 ## What isn't supported
 

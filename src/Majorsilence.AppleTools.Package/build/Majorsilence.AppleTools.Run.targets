@@ -1,0 +1,63 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <!-- `dotnet run` with these tools: imported after the iOS workload's targets (through
+       AfterMicrosoftNETSdkTargets, see Majorsilence.AppleTools.targets), so these replace its run
+       preparation, which installs and starts the app with mlaunch (a Mac-only tool). Instead,
+       `apple-tools device run` installs and starts the built app: on a connected device with the
+       device tool that is installed, or (simulator builds, on a Mac) in the iOS simulator.
+       Pick a device with -p:AppleToolsDevice=<udid> (or dotnet run's device selection). -->
+
+  <Target Name="_PrepareRunMobile"
+          BeforeTargets="ComputeRunArguments"
+          DependsOnTargets="_AppleToolsPrepareRun"
+          Condition="'$(SdkIsDesktop)' != 'true'" />
+
+  <!-- Mac Catalyst: the workload opens the app with `open`, which only a Mac has. -->
+  <Target Name="_PrepareRunDesktop"
+          BeforeTargets="ComputeRunArguments"
+          DependsOnTargets="_AppleToolsPrepareRun"
+          Condition="'$(SdkIsDesktop)' == 'true'" />
+
+  <!-- dotnet run asks for the devices to choose from (and asks the user when there are several);
+       the workload's list comes from Mac-only tools. These come from `apple-tools device list`:
+       connected devices, or for a simulator build on a Mac, the iOS simulators. When it finds
+       none, one "auto" entry lets `apple-tools device run` say what is missing. -->
+  <Target Name="ComputeAvailableDevices" Returns="@(Devices)">
+    <PropertyGroup>
+      <_AppleToolsListSimulators Condition="$(RuntimeIdentifier.StartsWith('iossimulator'))">--simulators</_AppleToolsListSimulators>
+    </PropertyGroup>
+    <Exec Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; device list --tsv $(_AppleToolsListSimulators)"
+          ConsoleToMSBuild="true" StandardOutputImportance="Low" IgnoreExitCode="true">
+      <Output TaskParameter="ConsoleOutput" ItemName="_AppleToolsDeviceLine" />
+    </Exec>
+    <ItemGroup>
+      <_AppleToolsDeviceLine Remove="@(_AppleToolsDeviceLine)" Condition="!$([System.String]::Copy('%(Identity)').Contains('&#9;'))" />
+      <Devices Include="$([System.String]::Copy('%(_AppleToolsDeviceLine.Identity)').Split('&#9;')[0])">
+        <Description>$([System.String]::Copy('%(_AppleToolsDeviceLine.Identity)').Split('&#9;')[1])</Description>
+        <OSVersion>$([System.String]::Copy('%(_AppleToolsDeviceLine.Identity)').Split('&#9;')[2])</OSVersion>
+        <Type>$([System.String]::Copy('%(_AppleToolsDeviceLine.Identity)').Split('&#9;')[3])</Type>
+        <UDID>$([System.String]::Copy('%(_AppleToolsDeviceLine.Identity)').Split('&#9;')[0])</UDID>
+        <RuntimeIdentifier>$(RuntimeIdentifier)</RuntimeIdentifier>
+      </Devices>
+      <Devices Include="auto" Condition="'@(Devices)' == ''">
+        <Description>the connected device (apple-tools)</Description>
+        <Type>Device</Type>
+        <UDID>auto</UDID>
+        <RuntimeIdentifier>$(RuntimeIdentifier)</RuntimeIdentifier>
+      </Devices>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_AppleToolsPrepareRun" DependsOnTargets="_GenerateBundleName">
+    <PropertyGroup>
+      <_AppleToolsRunDevice>$(AppleToolsDevice)</_AppleToolsRunDevice>
+      <_AppleToolsRunDevice Condition="'$(_AppleToolsRunDevice)' == ''">$(Device)</_AppleToolsRunDevice>
+      <_AppleToolsRunApp>$([System.IO.Path]::GetFullPath($([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(AppBundleDir)'))))</_AppleToolsRunApp>
+      <RunCommand>$(_AppleToolsDotnetHost)</RunCommand>
+      <RunArguments>&quot;$(_AppleToolsDll)&quot; device run &quot;$(_AppleToolsRunApp)&quot; --console</RunArguments>
+      <RunArguments Condition="'$(_AppleToolsRunDevice)' != '' and '$(_AppleToolsRunDevice)' != 'auto'">$(RunArguments) --udid &quot;$(_AppleToolsRunDevice)&quot;</RunArguments>
+      <RunWorkingDirectory>$(MSBuildProjectDirectory)</RunWorkingDirectory>
+    </PropertyGroup>
+  </Target>
+
+</Project>

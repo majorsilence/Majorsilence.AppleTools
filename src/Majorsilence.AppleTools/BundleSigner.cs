@@ -69,43 +69,88 @@ public static class BundleSigner
     public static bool IsMacBundle(string bundleDir) =>
         File.Exists(Path.Combine(bundleDir, "Contents", "Info.plist")) && !File.Exists(Path.Combine(bundleDir, "Info.plist"));
 
-    public static void Sign(string bundleDir, SigningIdentity? identity, byte[]? entitlementsXml)
+    /// <summary>
+    /// Where a bundle's signed parts are: the folder its CodeResources describes (and holds
+    /// _CodeSignature), its Info.plist, and its executable relative to that folder. iOS bundles are
+    /// flat; Mac bundles keep them in Contents/ (MacOS/<exe>); a versioned framework
+    /// (X.framework/Versions/A, with Versions/Current and top-level links) in its current version,
+    /// with the Info.plist under Resources/.
+    /// </summary>
+    public sealed record Layout(string Root, string InfoPath, bool MacRules, string ExecutableDir);
+
+    public static Layout LayoutOf(string bundleDir)
     {
-        bool mac = IsMacBundle(bundleDir);
-        string root = mac ? Path.Combine(bundleDir, "Contents") : bundleDir;
-        string infoPath = Path.Combine(root, "Info.plist");
-        if (!File.Exists(infoPath))
+        if (IsMacBundle(bundleDir))
+        {
+            string contents = Path.Combine(bundleDir, "Contents");
+            return new Layout(contents, Path.Combine(contents, "Info.plist"), true, "MacOS/");
+        }
+        string current = Path.Combine(bundleDir, "Versions", "Current");
+        if (!File.Exists(Path.Combine(bundleDir, "Info.plist")) && File.Exists(Path.Combine(current, "Resources", "Info.plist")))
+            return new Layout(current, Path.Combine(current, "Resources", "Info.plist"), true, "");
+        return new Layout(bundleDir, Path.Combine(bundleDir, "Info.plist"), false, "");
+    }
+
+    public static void Sign(string bundleDir, SigningIdentity? identity, byte[]? entitlementsXml, bool hardenedRuntime = false)
+    {
+        var layout = LayoutOf(bundleDir);
+        string root = layout.Root;
+        if (!File.Exists(layout.InfoPath))
             throw new AppleToolException($"apple-tools: '{bundleDir}' has no Info.plist.");
-        byte[] info = File.ReadAllBytes(infoPath);
+        byte[] info = File.ReadAllBytes(layout.InfoPath);
         var infoDict = Plist.ReadDictionary(info);
         string executable = infoDict.TryGetValue("CFBundleExecutable", out var e) && e is string es ? es
             : throw new AppleToolException("apple-tools: Info.plist has no CFBundleExecutable.");
         string identifier = infoDict.TryGetValue("CFBundleIdentifier", out var id) && id is string ids ? ids
             : throw new AppleToolException("apple-tools: Info.plist has no CFBundleIdentifier.");
 
-        string exeRel = mac ? "MacOS/" + executable : executable;
+        string exeRel = layout.ExecutableDir + executable;
         string sigDir = Path.Combine(root, "_CodeSignature");
         Directory.CreateDirectory(sigDir);
-        byte[] codeResources = mac ? MacCodeResources(root, exeRel) : CodeResources(bundleDir, executable);
+        byte[] codeResources = layout.MacRules ? MacCodeResources(root, exeRel) : CodeResources(bundleDir, executable);
         File.WriteAllBytes(Path.Combine(sigDir, "CodeResources"), codeResources);
 
         string exePath = Path.Combine(root, exeRel);
-        var signed = MachoSigner.Sign(File.ReadAllBytes(exePath), new SignOptions(identifier, identity, entitlementsXml, info, codeResources));
+        var signed = MachoSigner.Sign(File.ReadAllBytes(exePath), new SignOptions(identifier, identity, entitlementsXml, info, codeResources, hardenedRuntime));
         File.WriteAllBytes(exePath, signed);
     }
+
+    // The files and symbolic links under a folder, without following links to folders.
+    static IEnumerable<(string Full, string? LinkTarget)> Entries(string dir)
+    {
+        foreach (var entry in Directory.EnumerateFileSystemEntries(dir))
+        {
+            var fi = new FileInfo(entry);
+            if (fi.LinkTarget is string target)
+                yield return (entry, target);
+            else if (Directory.Exists(entry))
+                foreach (var child in Entries(entry))
+                    yield return child;
+            else
+                yield return (entry, null);
+        }
+    }
+
+    // A symbolic link, as codesign seals it: its target, in files2 only.
+    static Dictionary<string, object> SymlinkEntry(string target) =>
+        new(StringComparer.Ordinal) { ["symlink"] = target };
 
     public static byte[] CodeResources(string bundleDir, string executable)
     {
         var files = new Dictionary<string, object>(StringComparer.Ordinal);
         var files2 = new Dictionary<string, object>(StringComparer.Ordinal);
 
-        foreach (var full in Directory.EnumerateFiles(bundleDir, "*", SearchOption.AllDirectories))
+        foreach (var (full, link) in Entries(bundleDir))
         {
             string rel = Path.GetRelativePath(bundleDir, full).Replace('\\', '/');
             if (rel == executable || rel.StartsWith("_CodeSignature/", StringComparison.Ordinal))
                 continue;
-            if (new FileInfo(full).LinkTarget is not null)
-                throw new AppleToolException($"apple-tools: symbolic links in bundles are not supported yet ('{rel}').");
+            if (link is not null)
+            {
+                if (!Match(Rules2, rel).Omit)
+                    files2[rel] = SymlinkEntry(link);
+                continue;
+            }
             // Nested code - frameworks and app extensions (PlugIns/*.appex), each signed beforehand
             // by the workload's own codesign call for it - is sealed file by file as resources, as
             // codesign does for iOS bundles.
@@ -153,15 +198,21 @@ public static class BundleSigner
         var files2 = new Dictionary<string, object>(StringComparer.Ordinal);
         var nestedBundles = new HashSet<string>(StringComparer.Ordinal);
 
-        foreach (var full in Directory.EnumerateFiles(contents, "*", SearchOption.AllDirectories))
+        foreach (var (full, link) in Entries(contents))
         {
             string rel = Path.GetRelativePath(contents, full).Replace('\\', '/');
             if (rel == executableRel || rel.StartsWith("_CodeSignature/", StringComparison.Ordinal))
                 continue;
-            if (new FileInfo(full).LinkTarget is not null)
-                throw new AppleToolException($"apple-tools: symbolic links in bundles are not supported yet ('{rel}').");
 
             var rule2 = MatchMac(rel);
+            // A link inside a nested bundle (a versioned framework's Versions/Current, ...) is
+            // part of that bundle; any other is sealed as a link.
+            if (link is not null && (!rule2.Nested || NestedBundle(rel) is null))
+            {
+                if (!rule2.Omit)
+                    files2[rel] = SymlinkEntry(link);
+                continue;
+            }
             if (rule2.Nested)
             {
                 // Code inside a nested bundle (PlugIns/X.appex/...) is recorded once, for the bundle.
@@ -224,12 +275,11 @@ public static class BundleSigner
 
     static Dictionary<string, object> NestedEntry(string bundleDir, string rel)
     {
-        bool mac = IsMacBundle(bundleDir);
-        string root = mac ? Path.Combine(bundleDir, "Contents") : bundleDir;
-        var info = Plist.ReadDictionary(File.ReadAllBytes(Path.Combine(root, "Info.plist")));
+        var layout = LayoutOf(bundleDir);
+        var info = Plist.ReadDictionary(File.ReadAllBytes(layout.InfoPath));
         string executable = info.TryGetValue("CFBundleExecutable", out var e) && e is string es ? es
             : throw new AppleToolException($"apple-tools: the nested bundle '{rel}' has no CFBundleExecutable.");
-        return NestedEntry(File.ReadAllBytes(Path.Combine(root, mac ? "MacOS/" + executable : executable)), rel);
+        return NestedEntry(File.ReadAllBytes(Path.Combine(layout.Root, layout.ExecutableDir + executable)), rel);
     }
 
     static Dictionary<string, object> NestedEntry(byte[] macho, string rel)

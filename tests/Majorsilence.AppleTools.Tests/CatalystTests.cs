@@ -232,4 +232,44 @@ public class CatalystTests
         await Assert.That((byte[])nested["cdhash"]).IsEquivalentTo(MachoSigner.SignedCdHash(ext)!);
         await Assert.That(MachoSigner.DesignatedRequirement(DeviceSigningTests.Executable(6, reserveSignature: true))).IsNull();
     }
+
+    // A versioned framework (Foo.framework/Versions/A, Versions/Current -> A, top-level links), as
+    // a Mac Catalyst app embeds one: it is signed in its current version, the app records it as one
+    // piece of nested code, and a link elsewhere in the app is sealed as a link. Checked byte for
+    // byte against Apple's codesign. (Links need a Unix host here.)
+    [Test]
+    public async Task VersionedFrameworksAndLinksAreSealedAsCodesignDoes()
+    {
+        if (OperatingSystem.IsWindows())
+            return;
+        string app = Path.Combine(Directory.CreateTempSubdirectory("catalyst-fw-").FullName, "App.app");
+        string contents = Path.Combine(app, "Contents");
+        Directory.CreateDirectory(Path.Combine(contents, "MacOS"));
+        Directory.CreateDirectory(Path.Combine(contents, "Resources"));
+        File.WriteAllText(Path.Combine(contents, "Resources", "data.txt"), "resource");
+        File.CreateSymbolicLink(Path.Combine(contents, "Resources", "link.txt"), "data.txt");
+        File.WriteAllBytes(Path.Combine(contents, "Info.plist"), Plist.WriteXml(new Dictionary<string, object> { ["CFBundleExecutable"] = "App", ["CFBundleIdentifier"] = "com.example.app" }));
+        File.WriteAllBytes(Path.Combine(contents, "MacOS", "App"), DeviceSigningTests.Executable(6, reserveSignature: true));
+
+        string fw = Path.Combine(contents, "Frameworks", "Foo.framework");
+        string a = Path.Combine(fw, "Versions", "A");
+        Directory.CreateDirectory(Path.Combine(a, "Resources"));
+        File.WriteAllBytes(Path.Combine(a, "Resources", "Info.plist"), Plist.WriteXml(new Dictionary<string, object> { ["CFBundleExecutable"] = "Foo", ["CFBundleIdentifier"] = "com.example.Foo" }));
+        File.WriteAllBytes(Path.Combine(a, "Foo"), DeviceSigningTests.Executable(6, reserveSignature: true));
+        File.CreateSymbolicLink(Path.Combine(fw, "Versions", "Current"), "A");
+        File.CreateSymbolicLink(Path.Combine(fw, "Foo"), "Versions/Current/Foo");
+        File.CreateSymbolicLink(Path.Combine(fw, "Resources"), "Versions/Current/Resources");
+
+        BundleSigner.Sign(fw, null, null);
+        BundleSigner.Sign(app, null, null);
+
+        // The framework: signed in Versions/A, its Info.plist sealed as a resource.
+        var fwResources = Plist.ReadDictionary(File.ReadAllBytes(Path.Combine(a, "_CodeSignature", "CodeResources")));
+        await Assert.That(((Dictionary<string, object>)fwResources["files2"]).Keys.ToArray()).IsEquivalentTo(new[] { "Resources/Info.plist" });
+        await Assert.That(MachoSigner.SignedCdHash(File.ReadAllBytes(Path.Combine(a, "Foo")))).IsNotNull();
+        // The app: the framework once, by its cdhash; the link by its target.
+        var files2 = (Dictionary<string, object>)Plist.ReadDictionary(File.ReadAllBytes(Path.Combine(contents, "_CodeSignature", "CodeResources")))["files2"];
+        await Assert.That(files2.Keys.Where(k => k.StartsWith("Frameworks/", StringComparison.Ordinal)).ToArray()).IsEquivalentTo(new[] { "Frameworks/Foo.framework" });
+        await Assert.That(((Dictionary<string, object>)files2["Resources/link.txt"])["symlink"]).IsEqualTo("data.txt");
+    }
 }

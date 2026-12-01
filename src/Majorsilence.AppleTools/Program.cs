@@ -41,8 +41,21 @@ static class Tools
           signing-import --key <key.pem> --cert <development.cer> --out <dev.p12> [--password-file <file>]
                          [--key-password-file <file>] [--chain <AppleWWDRCA.cer>]...
               Combine the certificate the portal issued with its key into the .p12 builds sign with.
+          provision --key-id <id> --issuer-id <id> --key <AuthKey_ID.p8> --bundle-id <id> --out <dir>
+                    [--p12 <file> [--password-file <file>]] [--udid <udid> [--device-name <name>]]
+                    [--name <your name>] [--email <e-mail>]
+              Set up development signing through the App Store Connect API (paid accounts): a new
+              certificate (or the one in --p12), the app ID, the device (--udid, or the one
+              connected) and a development profile, written to <dir>.
           profile-dump <file.mobileprovision> [--p12 <file> [--password-file <file>]] [--bundle-id <id>]
               Show what a provisioning profile covers, and check a certificate and bundle ID against it.
+
+        Running on a device:
+          device list | install <App.app|.ipa> | launch <bundle id> | run <App.app|.ipa> | log
+                 [--udid <udid>] [--backend devicectl|pymobiledevice3|libimobiledevice] [--console]
+              Install and start apps on a connected iPhone or iPad with the device tool that is
+              installed (Xcode's devicectl on a Mac, else pymobiledevice3, else libimobiledevice).
+              `run` with a simulator build starts it in the iOS simulator (Mac only).
 
         Builds run the Xcode stand-ins (xcrun, clang, codesign, ibtool, actool, ...) through wrappers
         named after them; see https://github.com/majorsilence/Majorsilence.AppleTools.
@@ -56,6 +69,8 @@ static class Tools
         "signing-request" => SigningRequestTool(args),
         "signing-import" => SigningImportTool(args),
         "profile-dump" => ProfileDump(args),
+        "device" => Device.Command(args),
+        "provision" => ProvisionTool(args),
         "xcrun" => Xcrun(args),
         "clang" or "clang++" => Clang(tool, args),
         "install_name_tool" => InstallNameTool(args),
@@ -352,6 +367,7 @@ static class Tools
     static int Codesign(List<string> args)
     {
         string? identity = null, entitlementsFile = null, identifier = null;
+        bool runtime = false, timestamp = false;
         var paths = new List<string>();
         for (int i = 0; i < args.Count; i++)
         {
@@ -368,11 +384,23 @@ static class Tools
                     identifier = NextArg(args, ref i, a);
                     break;
                 // Paths to keychain / codesign_allocate: meaningless here.
-                case "--keychain" or "--allocate" or "--options" or "-o":
+                case "--keychain" or "--allocate":
                     NextArg(args, ref i, a);
                     break;
+                case "--options" or "-o":
+                    foreach (var option in NextArg(args, ref i, a).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        if (option == "runtime")
+                            runtime = true;
+                        else
+                            throw new AppleToolException($"apple-tools: codesign --options {option} is not supported (runtime is).");
+                    }
+                    break;
                 // The DER entitlements are always generated (iOS 15+ requires them).
-                case "-v" or "-f" or "--force" or "--generate-entitlement-der" or "--timestamp" or "--timestamp=none" or "--preserve-metadata=entitlements":
+                case "--timestamp":
+                    timestamp = true;
+                    break;
+                case "-v" or "-f" or "--force" or "--generate-entitlement-der" or "--timestamp=none" or "--preserve-metadata=entitlements":
                     break;
                 default:
                     if (a.StartsWith('-'))
@@ -385,6 +413,10 @@ static class Tools
             throw new AppleToolException("apple-tools: codesign was called without --sign.");
 
         SigningIdentity? signer = identity == "-" ? null : SigningIdentities.Load(identity);
+        // A secure timestamp comes from Apple's timestamp server; signatures here have none, which
+        // only matters for notarization (Developer ID distribution).
+        if (timestamp && signer is not null)
+            Console.Error.WriteLine("apple-tools: warning: codesign --timestamp: the signature has no secure timestamp (Apple's timestamp server is not used), so it cannot be notarized.");
         byte[]? entitlements = entitlementsFile is null ? null : File.ReadAllBytes(entitlementsFile);
 
         foreach (var path in paths)
@@ -392,12 +424,12 @@ static class Tools
             string full = Path.TrimEndingDirectorySeparator(path);
             if (Directory.Exists(full))
             {
-                BundleSigner.Sign(full, signer, entitlements);
+                BundleSigner.Sign(full, signer, entitlements, runtime);
             }
             else
             {
                 byte[] macho = File.ReadAllBytes(full);
-                var signed = MachoSigner.Sign(macho, new SignOptions(identifier ?? MachoSigner.DefaultIdentifier(full, macho), signer, entitlements));
+                var signed = MachoSigner.Sign(macho, new SignOptions(identifier ?? MachoSigner.DefaultIdentifier(full, macho), signer, entitlements, HardenedRuntime: runtime));
                 File.WriteAllBytes(full, signed);
             }
             Console.Error.WriteLine($"{path}: signed {(signer is null ? "ad-hoc" : "with " + signer.CommonName)}");
@@ -537,6 +569,51 @@ static class Tools
         Console.WriteLine($"Build with -p:AppleToolsSignP12File={outPath}{(password.Length > 0 ? $" -p:AppleToolsSignP12PasswordFile={o["--password-file"]}" : "")} -p:AppleToolsProvisioningProfile=<profile>.");
         if (password.Length == 0)
             Console.WriteLine("The .p12 has no password; pass --password-file to set one.");
+        return 0;
+    }
+
+    static int ProvisionTool(List<string> args)
+    {
+        const string command = "provision";
+        var o = Options(command, args, ["--key-id", "--issuer-id", "--key", "--bundle-id", "--out", "--p12", "--password-file", "--udid", "--device-name", "--name", "--email"]);
+        string? udid = o.GetValueOrDefault("--udid"), deviceName = o.GetValueOrDefault("--device-name");
+        if (udid is null)
+        {
+            // The connected device, if a device tool sees exactly one.
+            try
+            {
+                var tools = Device.Tools.Find();
+                foreach (var b in Device.Backends(tools, null))
+                {
+                    var devices = Device.List(tools, b, Device.RunProcess);
+                    if (devices.Count == 1)
+                    {
+                        (udid, deviceName) = (devices[0].Udid, deviceName ?? devices[0].Name);
+                        break;
+                    }
+                }
+            }
+            catch (Exception e) when (e is AppleToolException or System.Text.Json.JsonException or IOException)
+            {
+            }
+        }
+        using var key = AppStoreConnect.LoadKey(Required(o, "--key", command));
+        using var http = new HttpClient();
+        var client = new AppStoreConnect(http, Required(o, "--key-id", command), Required(o, "--issuer-id", command), key);
+        var result = client.Provision(new AppStoreConnect.ProvisionOptions(
+            Required(o, "--bundle-id", command), Required(o, "--out", command),
+            o.GetValueOrDefault("--p12"), o.GetValueOrDefault("--password-file"),
+            o.GetValueOrDefault("--name"), o.GetValueOrDefault("--email"),
+            udid, deviceName)).GetAwaiter().GetResult();
+        foreach (var note in result.Notes)
+            Console.WriteLine(note);
+        Console.WriteLine($"""
+
+            Build and run with:
+              dotnet run -r ios-arm64 -p:PublishAot=true -p:_IsPublishing=true \
+                -p:AppleToolsSignP12File={result.P12}{(result.PasswordFile.Length > 0 ? $" -p:AppleToolsSignP12PasswordFile={result.PasswordFile}" : "")} \
+                -p:AppleToolsProvisioningProfile={result.Profile}
+            """);
         return 0;
     }
 

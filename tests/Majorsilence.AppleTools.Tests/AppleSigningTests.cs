@@ -140,6 +140,24 @@ public class AppleSigningTests
         await Assert.That(BinaryPrimitives.ReadUInt64BigEndian(cd.AsSpan(80))).IsEqualTo(0x11UL);
     }
 
+    // codesign --options runtime (checked byte for byte against Apple's codesign on a Mac Catalyst
+    // app and its extension): code directory v0x20500 with the runtime flag and the SDK version,
+    // and the same reserved space as without it.
+    [Test]
+    public async Task HardenedRuntimeAddsTheFlagAndRuntimeVersion()
+    {
+        byte[] plain = MachoSigner.Sign(MakeExecutable(), new SignOptions("com.example.app"));
+        byte[] hardened = MachoSigner.Sign(MakeExecutable(), new SignOptions("com.example.app", HardenedRuntime: true));
+        var cdPlain = Blobs(plain, out _)[0];
+        var cd = Blobs(hardened, out _)[0];
+
+        await Assert.That(BinaryPrimitives.ReadUInt32BigEndian(cd.AsSpan(8))).IsEqualTo(0x20500u);
+        await Assert.That(BinaryPrimitives.ReadUInt32BigEndian(cd.AsSpan(12))).IsEqualTo(0x10002u);    // runtime | adhoc
+        await Assert.That(BinaryPrimitives.ReadUInt32BigEndian(cd.AsSpan(20))).IsEqualTo(96u);         // identifier after the runtime fields
+        await Assert.That(cd.Length).IsEqualTo(cdPlain.Length + 8);
+        await Assert.That(hardened.Length).IsEqualTo(plain.Length);
+    }
+
     [Test]
     public async Task IdentitySignatureCarriesAVerifiableCmsOverTheCodeDirectory()
     {

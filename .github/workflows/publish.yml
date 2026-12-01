@@ -25,7 +25,7 @@ jobs:
     environment: release
     permissions:
       id-token: write
-      contents: read
+      contents: write
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
@@ -63,3 +63,15 @@ jobs:
           for id in Majorsilence.AppleTools Majorsilence.AppleTools.Cli; do
             dotnet nuget push "artifacts/$id.${{ steps.ver.outputs.version }}.nupkg" --api-key ${{ steps.login.outputs.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
           done
+
+      # A GitHub release for the tag, with its section of CHANGELOG.md as the notes.
+      - name: GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          awk -v v="## $VERSION" '$0 == v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Version $VERSION." > notes.md
+          gh release create "$GITHUB_REF_NAME" --title "$VERSION" --notes-file notes.md \
+            artifacts/Majorsilence.AppleTools.$VERSION.nupkg artifacts/Majorsilence.AppleTools.Cli.$VERSION.nupkg

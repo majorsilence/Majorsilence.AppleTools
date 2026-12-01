@@ -117,9 +117,10 @@ app, its frameworks and the embedded profile with that identity. Entitlements
 come from the profile, as with Xcode. To build an unsigned device app instead,
 set `EnableCodeSigning=false`.
 
-Installing on a device needs a tool that talks to it, e.g. Apple Configurator
-or Xcode's `devicectl` on a Mac, or `ideviceinstaller` (libimobiledevice)
-elsewhere.
+`dotnet run` installs and starts the app with `apple-tools device run`, on the connected device
+(through pymobiledevice3, libimobiledevice or, on a Mac, Xcode's `devicectl`) or, for a simulator
+build on a Mac, in the iOS simulator; see [getting started](getting-started.md#6-install-and-run).
+`-p:AppleToolsDevice=<udid>` (or `dotnet run --device <udid>`) picks the device.
 
 ## What's covered
 
@@ -219,8 +220,13 @@ dotnet build -c Release -r maccatalyst-arm64 -p:_IsPublishing=true
 
 zig compiles and links for Catalyst (`aarch64-maccatalyst`), the asset catalog compiler writes
 1x/2x images and an `.icns` app icon, and the Mac bundle layout (`Contents/...`, nested code such as
-`PlugIns/*.appex` sealed by hash) is signed as Apple's codesign does: ad hoc byte for byte, and with
-a certificate each nested bundle is recorded by its designated requirement. The app runs on a Mac
+`PlugIns/*.appex`, and versioned frameworks with their `Versions/Current` links under
+`Frameworks/`, sealed by hash; other symbolic links sealed as links) is signed as Apple's codesign
+does: ad hoc byte for byte, and with
+a certificate each nested bundle is recorded by its designated requirement. `-p:UseHardenedRuntime=true`
+signs with the hardened runtime (`codesign --options runtime`), byte for byte as Apple's codesign
+does; the secure timestamp it also asks for is not added (that needs Apple's timestamp server), so
+signatures can't be notarized yet. The app runs on a Mac
 directly; copy it there (keeping file modes: a `.tar.gz` or `ditto`) and open it.
 The stand-in macOS SDK's version map (Catalyst version to macOS version, for
 `LSMinimumSystemVersion`) comes from the workload's own `Versions.plist`.
