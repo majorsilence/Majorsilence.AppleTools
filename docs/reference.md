@@ -10,7 +10,7 @@ tools it launches (`xcrun`, `clang`, `codesign`, `ibtool`, `actool`, `ditto`, ..
 for open-source C# implementations and zig, and points the workload at a
 generated stand-in Xcode (version files only). No Apple SDK file is used: native
 code compiles against declarations generated from the binding assemblies, and
-links against linker stubs generated from open-source inputs.
+links against linker stubs generated from the .NET packs (no Apple SDK file).
 
 New to this? Start with [getting started](getting-started.md); this page is the reference.
 
@@ -194,6 +194,14 @@ build on a Mac, in the iOS simulator; see [getting started](getting-started.md#6
   map with no section).
 - **Not available:** Metal shader compilation, Core ML models, SceneKit assets, and texture
   atlases.
+- **Static frameworks from bindings:** a binding's static frameworks (the xcframeworks of
+  Firebase, Google Maps, MAUI's own Swift interop) are linked as with Xcode: with `-ObjC`, which
+  the bindings ask for, their Objective-C and Swift members are loaded whether or not managed
+  code references them, and the SDK frameworks and Swift libraries those members name
+  (`LC_LINKER_OPTION`) are added when the stubs have them. The stubs only list the symbols of the
+  libraries they were generated from (the .NET and iOS runtime packs, MAUI 10.0.130, Firebase
+  Analytics 12.5.0.4): a library that imports other SDK symbols fails to link with
+  `undefined symbol`; open an issue naming the package and version.
 - **Swift back-deployment:** Swift code in an app (from a binding's xcframework,
   say) links against the iOS Swift runtime, but Swift's back-deployment
   libraries (`swiftCompatibility56`, `swiftCompatibilityConcurrency`, ...) only

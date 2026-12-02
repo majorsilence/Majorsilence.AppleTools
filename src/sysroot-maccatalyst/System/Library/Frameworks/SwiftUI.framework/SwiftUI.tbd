@@ -1,0 +1,24 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/SwiftUI.framework/SwiftUI'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ '_$s4Body7SwiftUI12ViewModifierPTl', '_$s7SwiftUI12ViewModifierMp',
+                        '_$s7SwiftUI12ViewModifierP05_makeC08modifier6inputs4bodyAA01_C7OutputsVAA11_GraphValueVyxG_AA01_C6InputsVAiA01_J0V_ANtctFZTq',
+                        '_$s7SwiftUI12ViewModifierP05_makeC4List8modifier6inputs4bodyAA01_cF7OutputsVAA11_GraphValueVyxG_AA01_cF6InputsVAiA01_K0V_ANtctFZTq',
+                        '_$s7SwiftUI12ViewModifierP14_viewListCount6inputs4bodySiSgAA01_cfG6InputsV_AgIXEtFZTq',
+                        '_$s7SwiftUI12ViewModifierP4BodyAC_AA0C0Tn',
+                        '_$s7SwiftUI12ViewModifierP4body7content4BodyQzAA01_cD8_ContentVyxG_tFTq',
+                        '_$s7SwiftUI12ViewModifierPAAE05_makeC08modifier6inputs4bodyAA01_C7OutputsVAA11_GraphValueVyxG_AA01_C6InputsVAiA01_J0V_ANtctFZ',
+                        '_$s7SwiftUI12ViewModifierPAAE05_makeC4List8modifier6inputs4bodyAA01_cF7OutputsVAA11_GraphValueVyxG_AA01_cF6InputsVAiA01_K0V_ANtctFZ',
+                        '_$s7SwiftUI12ViewModifierPAAE14_viewListCount6inputs4bodySiSgAA01_cfG6InputsV_AgIXEtFZ',
+                        '_$s7SwiftUI15ModifiedContentVMa', '_$s7SwiftUI15ModifiedContentVMn',
+                        '_$s7SwiftUI15ModifiedContentVyxq_GAA4ViewA2aERzAA0E8ModifierR_rlMc',
+                        '_$s7SwiftUI21_ViewModifier_ContentVMn',
+                        '_$s7SwiftUI21_ViewModifier_ContentVyxGAA0C0AAMc',
+                        '_$s7SwiftUI25_AppearanceActionModifierVAA04ViewE0AAWP',
+                        '_$s7SwiftUI25_AppearanceActionModifierVMn', '_$s7SwiftUI4ViewMp',
+                        '_$s7SwiftUI4ViewPAAE8modifieryAA15ModifiedContentVyxqd__Gqd__lF' ]
+...
