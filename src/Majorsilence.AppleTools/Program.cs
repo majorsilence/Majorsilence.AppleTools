@@ -259,7 +259,7 @@ static class Tools
         for (int i = 0; i + 1 < clangArgs.Count; i++)
             if (clangArgs[i] is "-framework" or "-weak_framework")
                 inputs.AddRange(frameworkDirs.Select(d => Path.Combine(d, clangArgs[i + 1] + ".framework", clangArgs[i + 1])).Where(File.Exists).Take(1));
-        var analysis = MachoAutolink.Analyze(inputs, clangArgs[a + 1]);
+        var analysis = MachoAutolink.Analyze(inputs, clangArgs[a + 1], objC: clangArgs.Contains("-ObjC"));
         referenced = analysis.Undefined;
         weakOnly = analysis.WeakOnly;
         return MachoAutolink.Resolve(analysis.Options, SearchDirs(zigArgs, "-L"), SearchDirs(zigArgs, "-F"), zigArgs.ToList(), out missing, onlyNeeded ? analysis.Undefined : null);

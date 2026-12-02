@@ -3,4 +3,15 @@ tbd-version:     4
 targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
 install-name:    '/usr/lib/libsqlite3.dylib'
 compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ _sqlite3_bind_blob, _sqlite3_bind_double, _sqlite3_bind_int64,
+                        _sqlite3_bind_null, _sqlite3_bind_text, _sqlite3_changes,
+                        _sqlite3_clear_bindings, _sqlite3_close, _sqlite3_column_blob,
+                        _sqlite3_column_bytes, _sqlite3_column_count, _sqlite3_column_double,
+                        _sqlite3_column_int, _sqlite3_column_int64, _sqlite3_column_name,
+                        _sqlite3_column_text, _sqlite3_column_type, _sqlite3_errcode,
+                        _sqlite3_errmsg, _sqlite3_exec, _sqlite3_finalize,
+                        _sqlite3_libversion_number, _sqlite3_open_v2, _sqlite3_prepare_v2,
+                        _sqlite3_prepare_v3, _sqlite3_reset, _sqlite3_step ]
 ...

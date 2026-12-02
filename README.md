@@ -21,7 +21,7 @@ apple-tools doctor
 | `src/Majorsilence.AppleTools.Cli` | The same sources packed as the `apple-tools` .NET tool |
 | `src/Majorsilence.AppleTools.Package` | The `Majorsilence.AppleTools` MSBuild SDK: build targets, zig resolver, SDK entry point |
 | `src/launcher` | C sources compiled with zig on the build host: the Windows wrapper launcher, the Windows `libc.dll` shim and the Linux stand-in for the macOS C library |
-| `src/sysroot`, `src/sysroot-maccatalyst` | Generated iOS and Mac Catalyst linker stubs (`.tbd`), made from open-source inputs only |
+| `src/sysroot`, `src/sysroot-maccatalyst` | Generated iOS and Mac Catalyst linker stubs (`.tbd`), made without any Apple SDK file |
 | `eng/generate-apple-ios-sysroot.cs` | Regenerates both |
 | `tests/Majorsilence.AppleTools.Tests` | Unit tests |
 | `test/ios` | The IBTest app (storyboards and an asset catalog, also used as unit test fixtures) and simulator scripts |

@@ -25,7 +25,7 @@ public static class MachoAutolink
     /// symbol that is still undefined, repeated until nothing changes - so an unused Swift object
     /// deep in a runtime archive doesn't drag in the libraries it would need.
     /// </summary>
-    public static List<string[]> Collect(IEnumerable<string> inputs, string arch) => Analyze(inputs, arch).Options;
+    public static List<string[]> Collect(IEnumerable<string> inputs, string arch, bool objC = false) => Analyze(inputs, arch, objC).Options;
 
     /// <summary>
     /// What the link's loaded objects ask for (<see cref="Collect"/>), what they still leave
@@ -34,7 +34,13 @@ public static class MachoAutolink
     public sealed record Analysis(List<string[]> Options, HashSet<string> Undefined, HashSet<string> WeakOnly);
 
     /// <inheritdoc cref="Collect"/>
-    public static Analysis Analyze(IEnumerable<string> inputs, string arch)
+    /// <param name="objC">
+    /// The link has <c>-ObjC</c>: archive members with Objective-C classes or categories, or
+    /// Swift metadata, are loaded whether or not anything references them - which is how a
+    /// binding's static framework is linked at all (managed code finds its classes by name), and
+    /// what brings in the frameworks only those members ask for (Firebase Analytics' SwiftUI).
+    /// </param>
+    public static Analysis Analyze(IEnumerable<string> inputs, string arch, bool objC = false)
     {
         int cpu = arch switch
         {
@@ -51,8 +57,9 @@ public static class MachoAutolink
             objects.AddRange(FromFile(data, cpu, inArchive: false));
         }
 
-        var loaded = objects.Where(o => !o.InArchive).ToList();
-        var pending = objects.Where(o => o.InArchive).ToList();
+        bool Loaded(ObjectFile o) => !o.InArchive || (objC && o.ObjC);
+        var loaded = objects.Where(Loaded).ToList();
+        var pending = objects.Where(o => !Loaded(o)).ToList();
         var defined = new HashSet<string>(loaded.SelectMany(o => o.Defined), StringComparer.Ordinal);
         var undefined = new HashSet<string>(loaded.SelectMany(o => o.Undefined).Where(u => !defined.Contains(u)), StringComparer.Ordinal);
         bool changed = true;
@@ -85,7 +92,8 @@ public static class MachoAutolink
         return new Analysis(result, undefined, weakOnly);
     }
 
-    sealed record ObjectFile(bool InArchive, List<string[]> LinkerOptions, List<string> Defined, List<string> Undefined, HashSet<string> WeakUndefined, List<string> HiddenDefined);
+    /// <param name="ObjC">What -ObjC loads an archive member for: it defines an Objective-C class, or has a category list or Swift metadata section.</param>
+    sealed record ObjectFile(bool InArchive, List<string[]> LinkerOptions, List<string> Defined, List<string> Undefined, HashSet<string> WeakUndefined, List<string> HiddenDefined, bool ObjC);
 
     /// <summary>A relocatable object's linker options and external symbols (Defined includes hidden ones).</summary>
     public sealed record ObjectSymbols(IReadOnlyList<string[]> LinkerOptions, IReadOnlyList<string> Defined, IReadOnlyList<string> Undefined);
@@ -148,7 +156,7 @@ public static class MachoAutolink
         return result;
     }
 
-    const uint LC_SYMTAB = 0x2;
+    const uint LC_SYMTAB = 0x2, LC_SEGMENT_64 = 0x19;
     const ushort N_WEAK_REF = 0x40;
     const byte N_STAB = 0xe0, N_PEXT = 0x10, N_TYPE = 0x0e, N_EXT = 0x01, N_UNDF = 0x0, N_SECT = 0xe, N_ABS = 0x2;
 
@@ -165,6 +173,7 @@ public static class MachoAutolink
         var undefined = new List<string>();
         var hiddenDefined = new List<string>();
         var weakUndefined = new HashSet<string>(StringComparer.Ordinal);
+        bool objC = false;
         uint ncmds = BinaryPrimitives.ReadUInt32LittleEndian(span[16..]);
         int pos = 32;
         for (uint i = 0; i < ncmds && pos + 8 <= span.Length; i++)
@@ -188,6 +197,17 @@ public static class MachoAutolink
                 }
                 if (strings.Count > 0)
                     options.Add([.. strings]);
+            }
+            else if (cmd == LC_SEGMENT_64 && cmdsize >= 72)
+            {
+                // section_64 entries (80 bytes: sectname[16], segname[16], ...) follow the 72-byte command.
+                uint nsects = BinaryPrimitives.ReadUInt32LittleEndian(span[(pos + 64)..]);
+                for (int k = 0; k < nsects && pos + 72 + (k + 1) * 80 <= pos + cmdsize; k++)
+                {
+                    var section = span.Slice(pos + 72 + k * 80, 32);
+                    string sectname = FixedName(section[..16]), segname = FixedName(section[16..]);
+                    objC |= (segname == "__DATA" && sectname == "__objc_catlist") || (segname == "__TEXT" && sectname.StartsWith("__swift", StringComparison.Ordinal));
+                }
             }
             else if (cmd == LC_SYMTAB && cmdsize >= 24)
             {
@@ -216,12 +236,21 @@ public static class MachoAutolink
                     // Private externs (hidden symbols) aren't in an archive's table of contents,
                     // so they never cause a member to load.
                     else if (kind is N_SECT or N_ABS)
+                    {
                         ((type & N_PEXT) == 0 ? defined : hiddenDefined).Add(name);
+                        objC |= name.StartsWith("_OBJC_CLASS_$_", StringComparison.Ordinal);
+                    }
                 }
             }
             pos += cmdsize;
         }
-        return new ObjectFile(inArchive, options, defined, undefined, weakUndefined, hiddenDefined);
+        return new ObjectFile(inArchive, options, defined, undefined, weakUndefined, hiddenDefined, objC);
+    }
+
+    static string FixedName(ReadOnlySpan<byte> bytes)
+    {
+        int end = bytes.IndexOf((byte)0);
+        return Encoding.ASCII.GetString(end < 0 ? bytes : bytes[..end]);
     }
 
     /// <summary>
@@ -309,7 +338,15 @@ public static class MachoAutolink
         dirs.SelectMany(d => new[] { ".tbd", ".dylib", ".a" }.Select(ext => Path.Combine(d, "lib" + lib + ext))).FirstOrDefault(File.Exists);
 
     static string? FrameworkStub(IReadOnlyList<string> dirs, string fw) =>
-        dirs.Select(d => Path.Combine(d, fw + ".framework", fw + ".tbd")).FirstOrDefault(File.Exists);
+        FrameworkFile(dirs, fw) is { } file && file.EndsWith(".tbd", StringComparison.Ordinal) ? file : null;
+
+    /// <summary>
+    /// The file <c>-framework <paramref name="fw"/></c> links: the first search directory's that
+    /// has one, its stub (<c>X.framework/X.tbd</c>) or else its binary (<c>X.framework/X</c>) - so
+    /// a static framework in an earlier directory is found before a stub in a later one.
+    /// </summary>
+    public static string? FrameworkFile(IReadOnlyList<string> dirs, string fw) =>
+        dirs.SelectMany(d => new[] { Path.Combine(d, fw + ".framework", fw + ".tbd"), Path.Combine(d, fw + ".framework", fw) }).FirstOrDefault(File.Exists);
 
     static readonly Dictionary<string, (HashSet<string> All, HashSet<string> Own)> StubCache = new(StringComparer.Ordinal);
 

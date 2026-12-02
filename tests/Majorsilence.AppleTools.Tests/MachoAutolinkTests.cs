@@ -136,6 +136,24 @@ public class MachoAutolinkTests
     }
 
     [Test]
+    public async Task ObjCLoadsMembersWithClassesWhetherOrNotTheyAreReferenced()
+    {
+        // A binding's static framework: nothing references Analytics.o's class by symbol, yet
+        // -ObjC loads it - and with it what it needs (_measure, from Measure.o) and asks for.
+        var main = Temp(Object(Arm64, ["_main"]));
+        var lib = Temp(Archive(
+            ("Analytics.o", Object(Arm64, ["_OBJC_CLASS_$_Analytics", "-_measure", "-_swiftui"], ["-framework", "SwiftUI"])),
+            ("Measure.o", Object(Arm64, ["_measure"], ["-lsqlite3"])),
+            ("Plain.o", Object(Arm64, ["_plain"], ["-lswiftObservation"]))));
+
+        await Assert.That(MachoAutolink.Collect([main, lib], "arm64")).IsEmpty();
+
+        var analysis = MachoAutolink.Analyze([main, lib], "arm64", objC: true);
+        await Assert.That(analysis.Options.Select(o => string.Join(' ', o))).IsEquivalentTo(new[] { "-framework SwiftUI", "-lsqlite3" });
+        await Assert.That(analysis.Undefined).IsEquivalentTo(new[] { "_swiftui" });
+    }
+
+    [Test]
     public async Task HiddenDefinitionsDoNotLoadAMember()
     {
         // Private externs aren't in an archive's table of contents.

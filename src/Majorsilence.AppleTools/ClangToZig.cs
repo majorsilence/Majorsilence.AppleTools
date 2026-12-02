@@ -194,10 +194,14 @@ public static class ClangToZig
         {
             libRoot = stubs.Sysroot;
             zigArgs.RemoveAll(a => a.StartsWith("-F" + sdk, StringComparison.Ordinal));
-            zigArgs.Add($"-F{libRoot}/System/Library/Frameworks");
             rest = WithoutSearchPathsUnder(rest, stubs.XcodeDir);
         }
         zigArgs.AddRange(WithoutDuplicateLibraries(rest));
+        // The stubs' frameworks after the link line's own -F directories, where clang searches
+        // the SDK's: a framework the app brings (a static one from an xcframework) is found
+        // before a stub of the same name.
+        if (stubs is not null)
+            zigArgs.Add($"-F{libRoot}/System/Library/Frameworks");
         if (hasLibCxx || tool == "clang++")
             zigArgs.Add($"{libRoot}/usr/lib/libc++.tbd");
         if (catalyst && stubs is null)

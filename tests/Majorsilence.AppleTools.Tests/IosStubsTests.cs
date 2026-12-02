@@ -64,6 +64,9 @@ public class IosStubsTests
         await Assert.That(Attribute("_uidna_openUTS46")).IsEqualTo("/usr/lib/libicucore.A.dylib");
         await Assert.That(Attribute("_SecRandomCopyBytes")).IsEqualTo("/System/Library/Frameworks/Security.framework/Security");
         await Assert.That(Attribute("_CFHTTPMessageCreateRequest")).IsEqualTo("/System/Library/Frameworks/CFNetwork.framework/CFNetwork");
+        await Assert.That(Attribute("_sqlite3_prepare_v2")).IsEqualTo("/usr/lib/libsqlite3.dylib");
+        await Assert.That(Attribute("___kCFBooleanTrue")).IsEqualTo("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
+        await Assert.That(Attribute("___NSArray0__struct")).IsEqualTo("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
     }
 
     [Test]
@@ -81,6 +84,11 @@ public class IosStubsTests
         // ...and the standard library.
         await Assert.That(Attribute("_$sSHMp")).IsEqualTo("/usr/lib/swift/libswiftCore.dylib");
         await Assert.That(Attribute("_$s8RawValueSYTl")).IsEqualTo("/usr/lib/swift/libswiftCore.dylib");
+        // An associated type descriptor is its protocol's, not a module named after the type...
+        await Assert.That(Attribute("_$s4Body8StoreKit12ViewModifierPTl")).IsEqualTo("/System/Library/Frameworks/StoreKit.framework/StoreKit");
+        // ...and an extension of a standard-library type is the extending module's.
+        await Assert.That(Attribute("_$sSD10FoundationE19_bridgeToObjectiveCSo12NSDictionaryCyF")).IsEqualTo("/usr/lib/swift/libswiftFoundation.dylib");
+        await Assert.That(Attribute("_$sSH13_rawHashValue4seedS2i_tFTq")).IsEqualTo("/usr/lib/swift/libswiftCore.dylib");
         await Assert.That(Attribute("_swift_retain")).IsEqualTo("/usr/lib/swift/libswiftCore.dylib");
         await Assert.That(Attribute("__swift_FORCE_LOAD_$_swiftDispatch")).IsEqualTo("/usr/lib/swift/libswiftDispatch.dylib");
     }
@@ -93,6 +101,20 @@ public class IosStubsTests
         await Assert.That(Attribute("_objc_msgSend$copy")).IsNull();
         await Assert.That(Attribute("section$start$__DATA$__modules")).IsNull();
         await Assert.That(Attribute("_RhpNewFast")).IsNull();
+    }
+
+    [Test]
+    public async Task SwiftsDarwinSplitLibrariesBindAsLibswiftDarwinBeforeIos18()
+    {
+        // As the SDK's stubs: Swift code autolinks -lswift_errno and the other modules split out
+        // of Darwin in iOS 18, which an app targeting iOS 15 must load as libswiftDarwin.
+        string swift = Path.Combine(TestPaths.RepoRoot, "src", "sysroot", "usr", "lib", "swift");
+        foreach (var module in new[] { "_Builtin_float", "_errno", "_math", "_signal", "_stdio", "_time", "sys_time", "unistd" })
+        {
+            string stub = File.ReadAllText(Path.Combine(swift, $"libswift{module}.tbd"));
+            await Assert.That(stub).Contains("$ld$previous$/usr/lib/swift/libswiftDarwin.dylib$$2$12.2$18.0$$");
+            await Assert.That(stub).Contains("$ld$previous$/usr/lib/swift/libswiftDarwin.dylib$$7$12.2$18.0$$");
+        }
     }
 
     [Test]
