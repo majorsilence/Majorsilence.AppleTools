@@ -3,6 +3,15 @@
 Both packages, `Majorsilence.AppleTools` (the MSBuild SDK) and `Majorsilence.AppleTools.Cli` (the
 `apple-tools` .NET tool), share a version number.
 
+## Unreleased
+
+- **`.dSYM` bundles built on Windows have debug information:** zig's linker writes the debug map's
+  object paths with POSIX rules on every host, so on Windows an absolute input came out appended
+  to the working directory (`C:\work\app/D:\...\x.o`) and dsymutil could open none of them. The
+  stand-in now finds the intended path.
+- dsymutil's warnings (object files it can't open) are build warnings: the workload logs the
+  tool's output only when it fails, so a `.dSYM` without debug information went unnoticed.
+
 ## 0.7.0
 
 - **Install and run:** `apple-tools device list | install | launch | run | log` drives the device
