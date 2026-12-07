@@ -110,6 +110,10 @@ public class ClangToZigTests
         await Assert.That(inv.Args).Contains("obj/xcframework");
         await Assert.That(inv.Args).Contains("/pkg/sysroot/usr/lib/libc++.tbd");
         await Assert.That(inv.Args).Contains("-F/pkg/sysroot/System/Library/Frameworks");
+        // After the link's own -F directories, as the SDK's are: a static framework the app
+        // brings is found before a stub of the same name.
+        var args = inv.Args.ToList();
+        await Assert.That(args.IndexOf("-F/pkg/sysroot/System/Library/Frameworks")).IsGreaterThan(args.IndexOf("obj/xcframework"));
         await Assert.That(inv.ZigLibc!).Contains("crt_dir=/pkg/sysroot/usr/lib");
         await Assert.That(inv.ZigLibc!).Contains("darwin_sdk_dir=/pkg/sysroot");
     }

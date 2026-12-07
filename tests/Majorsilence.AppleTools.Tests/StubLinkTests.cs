@@ -143,6 +143,29 @@ public class StubLinkTests
     }
 
     [Test]
+    public async Task AStaticFrameworkFoundFirstShadowsAStubOfTheSameName()
+    {
+        // Firebase Analytics autolinks GoogleAppMeasurement, a static framework from an
+        // xcframework: a stub with that name in the sysroot must not be linked in its place.
+        var s = new Sysroot();
+        string stub = Path.Combine(s.Root, "System", "Library", "Frameworks", "Measure.framework", "Measure.tbd");
+        Directory.CreateDirectory(Path.GetDirectoryName(stub)!);
+        File.WriteAllText(stub, Tbd.Write("/System/Library/Frameworks/Measure.framework/Measure", StubLink.Targets,
+            new Dictionary<string, IReadOnlyCollection<string>> { ["symbols"] = ["_measure"] }));
+        string app = Directory.CreateDirectory(Path.Combine(s.Root, "..", Path.GetFileName(s.Root) + "-app", "Measure.framework")).Parent!.FullName;
+        File.WriteAllBytes(Path.Combine(app, "Measure.framework", "Measure"), "!<arch>\n"u8.ToArray());
+        string frameworks = Path.Combine(s.Root, "System", "Library", "Frameworks");
+
+        string[] staticFirst = ["-F", app, "-framework", "Measure", $"-F{frameworks}"];
+        await Assert.That(StubLink.LinkedStubs(staticFirst, s.Root)).IsEmpty();
+        await Assert.That(MachoAutolink.FrameworkFile([app, frameworks], "Measure")).IsEqualTo(Path.Combine(app, "Measure.framework", "Measure"));
+
+        string[] stubFirst = [$"-F{frameworks}", "-F", app, "-framework", "Measure"];
+        await Assert.That(StubLink.LinkedStubs(stubFirst, s.Root).Select(l => l.Rel))
+            .IsEquivalentTo(new[] { Path.Combine("System", "Library", "Frameworks", "Measure.framework", "Measure.tbd") });
+    }
+
+    [Test]
     public async Task SysrootPathsPointAtThePerLinkStubs()
     {
         var s = new Sysroot();

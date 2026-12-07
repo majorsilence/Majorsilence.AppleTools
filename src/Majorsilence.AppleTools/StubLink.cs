@@ -357,7 +357,7 @@ public static class StubLink
             if (a is "-framework" or "-weak_framework" && i + 1 < args.Count)
             {
                 string fw = args[i + 1];
-                Add(frameworkDirs.Select(d => Path.Combine(d, fw + ".framework", fw + ".tbd")).FirstOrDefault(File.Exists), i);
+                Add(MachoAutolink.FrameworkFile(frameworkDirs, fw), i);
                 i++;
             }
             else if (a.StartsWith("-l", StringComparison.Ordinal) && a.Length > 2)

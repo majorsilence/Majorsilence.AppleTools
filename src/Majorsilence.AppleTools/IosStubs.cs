@@ -3,13 +3,14 @@ using System.Text.RegularExpressions;
 namespace Majorsilence.AppleTools;
 
 /// <summary>
-/// Builds the iOS linker stub sysroot (src/sysroot) from open-source inputs only - no Apple
-/// SDK file is read.
+/// Builds the iOS linker stub sysroot (src/sysroot) from the .NET packs, open-source rules and the
+/// imports of common third-party libraries - no Apple SDK file is read.
 ///
-/// <b>Which symbols.</b> Those MIT-licensed inputs can make an app import: the undefined symbols
-/// of the iOS runtime packs' native libraries and of well-known third-party static libraries
-/// (MAUI's Swift interop), Microsoft.iOS.dll's P/Invoke entry points and <c>[Field]</c> globals,
-/// zig's libSystem list, and the C++ ABI's runtime entry points.
+/// <b>Which symbols.</b> Those an app can import: the undefined symbols of the iOS runtime packs'
+/// native libraries and of well-known third-party static libraries (MAUI's Swift interop; Firebase
+/// Analytics and Google App Measurement, of whose binaries only these names are read),
+/// Microsoft.iOS.dll's P/Invoke entry points and <c>[Field]</c> globals, zig's libSystem list, and
+/// the C++ ABI's runtime entry points.
 ///
 /// <b>Which library.</b> Decided the way Microsoft.iOS itself does, from open sources:
 /// <list type="bullet">
@@ -84,14 +85,15 @@ public static class IosStubs
     /// <summary>
     /// Libraries split out of another one, with the OS range in which apps must bind to the old
     /// library instead - written as the library-wide <c>$ld$previous$</c> directives Swift's own
-    /// build adds (swift stdlib/public/ClangOverlays/linker-support/magic-symbols-for-install-name.c:
-    /// _Builtin_float was part of libswiftDarwin before iOS 18). The range starts at the first OS
-    /// version with Swift (<see cref="StubPlatform.SwiftInOS"/>).
+    /// build adds (swift stdlib/public/ClangOverlays/linker-support/magic-symbols-for-install-name.c).
+    /// Swift 6 split Darwin's C modules out of libswiftDarwin in iOS 18: _Builtin_float, and the
+    /// modules of the C library's headers (_errno, _math, _signal, _stdio, _time, sys_time,
+    /// unistd), which Swift code built with Xcode 16 or later autolinks. The range starts at the
+    /// first OS version with Swift (<see cref="StubPlatform.SwiftInOS"/>).
     /// </summary>
     public static readonly (string Library, string PreviousLibrary, string End)[] LibraryMoves =
-    [
-        ("/usr/lib/swift/libswift_Builtin_float.dylib", "/usr/lib/swift/libswiftDarwin.dylib", "18.0"),
-    ];
+        new[] { "_Builtin_float", "_errno", "_math", "_signal", "_stdio", "_time", "sys_time", "unistd" }
+            .Select(m => ($"/usr/lib/swift/libswift{m}.dylib", "/usr/lib/swift/libswiftDarwin.dylib", "18.0")).ToArray();
 
     /// <summary>The install name of Swift's overlay library for <paramref name="module"/>.</summary>
     public static string SwiftOverlay(string module, StubPlatform platform) =>
@@ -115,8 +117,11 @@ public static class IosStubs
     /// <param name="ZigLibSystem">zig's <c>lib/libc/darwin/libSystem.tbd</c>.</param>
     /// <param name="SdkVersion">The iOS SDK version the workload targets (zig records it in LC_BUILD_VERSION).</param>
     /// <param name="Platform">iOS (device and simulator; the default) or Mac Catalyst.</param>
+    /// <param name="AppFrameworks">The frameworks the native inputs themselves are (FirebaseAnalytics,
+    /// GoogleAppMeasurement): when one autolinks another (Firebase Analytics names GoogleAppMeasurement) it
+    /// gets no stub, which the link would take in place of the app's own framework.</param>
     public sealed record Inputs(IReadOnlyList<string> NativeInputs, IReadOnlyList<string> PlatformAssemblies, string ZigLibSystem, string SdkVersion,
-        StubPlatform? Platform = null);
+        StubPlatform? Platform = null, IReadOnlyCollection<string>? AppFrameworks = null);
 
     public sealed record Result(int Wanted, int Attributed, int Libraries, int Files, IReadOnlyList<string> Unattributed);
 
@@ -166,7 +171,8 @@ public static class IosStubs
         var context = new Context(
             zigLibSystem,
             Autolinked(objects, "-l", "swift"),
-            Autolinked(objects, "-framework", ""),
+            // Not the frameworks apps bring themselves: a stub must not stand in for one.
+            Autolinked(objects, "-framework", "").Except(inputs.AppFrameworks ?? []).ToHashSet(StringComparer.Ordinal),
             inputs.PlatformAssemblies.SelectMany(BindingSymbols.FrameworkConstants).ToHashSet(StringComparer.Ordinal),
             NewestWins(inputs.PlatformAssemblies.Select(BindingSymbols.NamespaceLibraries)))
         { Platform = platform };
@@ -267,6 +273,14 @@ public static class IosStubs
             return "/usr/lib/libz.1.dylib";
         if (Regex.IsMatch(s, @"^_u[a-z0-9]*_[a-zA-Z]"))
             return "/usr/lib/libicucore.A.dylib";
+        // SQLite's public C API (sqlite3.h): the SDK's libsqlite3, which libraries ask for with
+        // -lsqlite3 (Google App Measurement). An app that also links its own SQLite archive keeps
+        // binding to that: a loaded archive member wins over a library.
+        if (s.StartsWith("_sqlite3_", StringComparison.Ordinal))
+            return "/usr/lib/libsqlite3.dylib";
+        // What Objective-C literals compile to (@YES and @NO, empty @[] and @{}): CoreFoundation's.
+        if (s is "___kCFBooleanTrue" or "___kCFBooleanFalse" or "___NSArray0__struct" or "___NSDictionary0__struct")
+            return FrameworkPath("CoreFoundation");
         foreach (var (prefix, framework) in CPrefixes)
             if (s.StartsWith(prefix, StringComparison.Ordinal))
                 return FrameworkPath(framework);
@@ -291,11 +305,8 @@ public static class IosStubs
             return "/usr/lib/swift/libswiftCore.dylib";
         if (!s.StartsWith("_$s", StringComparison.Ordinal))
             return null;
-        // $s<len><Module>..., or $sSo<len><ObjCType><kind><len><Module>... for extensions of imported types.
-        var m = Regex.Match(s, @"^_\$s(?:So\d+[A-Za-z_][A-Za-z0-9_]*?[CVO](?=\d))?(\d+)([A-Za-z_][A-Za-z0-9_]*)");
-        if (m.Success && int.TryParse(m.Groups[1].Value, out int n) && n <= m.Groups[2].Value.Length)
+        if (SwiftModule(s) is { } module)
         {
-            string module = m.Groups[2].Value[..n];
             if (module == "main")
                 return null; // the app's own Swift code
             if (HistoricalOverlays.Contains(module) || context.Platform.IosSupportOverlays.Contains(module))
@@ -309,6 +320,43 @@ public static class IosStubs
             // Not a module any input links: a standard-library entity (associated types such as RawValue).
         }
         return "/usr/lib/swift/libswiftCore.dylib";
+    }
+
+    // The module a mangled Swift name's entity belongs to (Swift's docs/ABI/Mangling.rst), or null
+    // when the name doesn't start with one (standard-library substitutions).
+    static string? SwiftModule(string s)
+    {
+        int pos = "_$s".Length;
+        // An associated type descriptor, <associated type><protocol>Tl, is the protocol's: Body of
+        // SwiftUI.ViewModifier is $s4Body7SwiftUI12ViewModifierPTl (RawValue of the standard
+        // library's RawRepresentable, $s8RawValueSYTl, names no module).
+        if (s.EndsWith("Tl", StringComparison.Ordinal) && Identifier(s, ref pos) is not null)
+            return Identifier(s, ref pos);
+        // An extension of a standard-library type, <type><module>E, is the extending module's:
+        // Dictionary's Foundation bridging is $sSD10FoundationE19_bridgeToObjectiveC...
+        // (So is the imported Objective-C module, below.)
+        if (pos + 2 < s.Length && s[pos] == 'S' && s[pos + 1] != 'o' && char.IsAsciiLetter(s[pos + 1]) && char.IsAsciiDigit(s[pos + 2]))
+        {
+            int after = pos + 2;
+            if (Identifier(s, ref after) is { } extending && after < s.Length && s[after] == 'E')
+                return extending;
+            return null;
+        }
+        // $s<len><Module>..., or $sSo<len><ObjCType><kind><len><Module>... for extensions of imported types.
+        var m = Regex.Match(s, @"^_\$s(?:So\d+[A-Za-z_][A-Za-z0-9_]*?[CVO](?=\d))?(\d+)([A-Za-z_][A-Za-z0-9_]*)");
+        return m.Success && int.TryParse(m.Groups[1].Value, out int n) && n <= m.Groups[2].Value.Length ? m.Groups[2].Value[..n] : null;
+    }
+
+    // A mangled identifier, <length><text>, at pos; null (pos unchanged) if there isn't one.
+    static string? Identifier(string s, ref int pos)
+    {
+        int digits = pos;
+        while (digits < s.Length && char.IsAsciiDigit(s[digits]))
+            digits++;
+        if (digits == pos || !int.TryParse(s.AsSpan(pos, digits - pos), out int length) || length == 0 || digits + length > s.Length)
+            return null;
+        pos = digits + length;
+        return s.Substring(digits, length);
     }
 
     // A binding's library name -> the install name to stub it in.

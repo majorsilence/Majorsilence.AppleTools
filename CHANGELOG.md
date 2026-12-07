@@ -11,6 +11,22 @@ Both packages, `Majorsilence.AppleTools` (the MSBuild SDK) and `Majorsilence.App
   stand-in now finds the intended path.
 - dsymutil's warnings (object files it can't open) are build warnings: the workload logs the
   tool's output only when it fails, so a `.dSYM` without debug information went unnoticed.
+- **Static frameworks with Swift and Objective-C code** (Firebase in a MAUI app, issue #1):
+  - a link with `-ObjC` now collects the libraries and frameworks asked for by the archive
+    members that flag loads (those with Objective-C classes, categories or Swift metadata), so
+    Firebase Analytics' `-framework SwiftUI` is linked without the app naming it;
+  - a static framework on the link's own `-F` paths is found before a stub of the same name
+    (the stubs are searched last, as the SDK is);
+  - the stubs are generated from MAUI 10.0.130, Firebase Analytics 12.5.0.4 and Google App
+    Measurement 12.5.0 as well (only the names of the Apple symbols they import are read), with
+    no stub for a framework that is one of those libraries;
+  - stub placement: a Swift associated type descriptor goes with its protocol's module, an
+    extension of a standard-library type with the extending module, SQLite's C API in
+    `libsqlite3`, and what Objective-C literals compile to in CoreFoundation;
+  - Swift's libraries split out of `libswiftDarwin` in iOS 18 (`_errno`, `_math`, `_signal`,
+    `_stdio`, `_time`, `sys_time`, `unistd`) bind as `libswiftDarwin` for older deployment
+    targets, as `_Builtin_float` already did: apps whose Swift code autolinks them launch on
+    iOS 15 to 17.
 
 ## 0.7.0
 

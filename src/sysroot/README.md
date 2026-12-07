@@ -10,12 +10,15 @@ Microsoft.MacCatalyst packs and MAUI's Catalyst interop library; the differences
 end.
 
 **No Apple SDK file is used to make them.** `eng/generate-apple-ios-sysroot.cs` builds them from
-open-source inputs only, the way Microsoft.iOS's own bindings describe Apple's libraries. The rules
-are in `IosStubs` (Majorsilence.AppleTools).
+the .NET packs and open-source rules, the way Microsoft.iOS's own bindings describe Apple's
+libraries. The rules are in `IosStubs` (Majorsilence.AppleTools).
 
-**Which symbols:** those MIT-licensed inputs can make an app import:
+**Which symbols:** those an app can import:
 - the undefined symbols of the iOS NativeAOT and Microsoft.iOS runtime packs' native libraries;
-- the undefined symbols of well-known third-party static libraries (MAUI's Swift interop);
+- the undefined symbols of well-known third-party static libraries: MAUI's Swift interop (MIT), and
+  Firebase Analytics and Google App Measurement (Google's binaries, under the Firebase terms of
+  service; only the names of the Apple symbols they import are read, and nothing of theirs is in
+  the stubs). Their own frameworks get no stub, so an app links the real ones;
 - Microsoft.iOS.dll's P/Invoke entry points, `[Field]` globals and wrapper classes;
 - zig's libSystem list, and the C++ ABI's runtime entry points.
 
@@ -25,7 +28,7 @@ are in `IosStubs` (Majorsilence.AppleTools).
 | --- | --- |
 | Functions and globals | The library the bindings name. Mono resolves each of those with `dlopen(path)` + `dlsym`, so the paths are exercised. |
 | libSystem | zig's list (MIT) |
-| libobjc, libc++, zlib, ICU | Their open-source projects' API names and install names |
+| libobjc, libc++, zlib, ICU, SQLite | Their open-source projects' API names and install names |
 | Swift | The module the mangled name encodes. Swift 5.1's open-source Darwin overlays (the libraries iOS has shipped since 12.2) bind to `libswift<Module>`; other modules bind to whatever the inputs' own objects autolink (`-lswiftX` or `-framework X`). The one library split Swift's open source records (`_Builtin_float` out of `libswiftDarwin` in iOS 18, `magic-symbols-for-install-name.c`) is a `$ld$previous$` directive. |
 | Objective-C classes | Listed under the framework their binding namespace names, as a hint only. See below. |
 
