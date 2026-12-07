@@ -923,8 +923,16 @@ static class Tools
         output ??= input + ".dSYM";
         if (Directory.Exists(output))
             Directory.Delete(output, recursive: true);
-        foreach (var warning in DSym.Write(input, output))
+        string warningsFile = DSym.WarningsFile(output);
+        File.Delete(warningsFile);
+        var warnings = DSym.Write(input, output);
+        foreach (var warning in warnings)
             Console.Error.WriteLine("warning: " + warning);
+        // The workload's DSymUtil task logs a tool's output only when it fails, so these would
+        // go unseen: the package's targets report this file's lines as build warnings.
+        var summary = DSym.SummarizeWarnings(warnings);
+        if (summary.Count > 0)
+            File.WriteAllLines(warningsFile, summary.Select(w => $"apple-tools: dsymutil {Path.GetFileName(input)}: {w}"));
         return 0;
     }
 

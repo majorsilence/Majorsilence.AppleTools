@@ -37,6 +37,39 @@ public static class DSym
         return warnings;
     }
 
+    /// <summary>Where the dsymutil stand-in leaves its warnings for the build to report: next to <paramref name="dsymDir"/>, not in it.</summary>
+    public static string WarningsFile(string dsymDir) => Path.TrimEndingDirectorySeparator(dsymDir) + ".apple-tools-warnings";
+
+    const string NoDebugMap = "no debug symbols in executable";
+
+    /// <summary>
+    /// The warnings to show in a build: every missing object file is one line on stderr, but a build
+    /// log gets the first few and a count. An executable with no debug map at all (a prebuilt
+    /// framework the app embeds) stays on stderr only, as Apple's dsymutil warning does on a Mac.
+    /// </summary>
+    public static List<string> SummarizeWarnings(IReadOnlyList<string> warnings, int maxUnopened = 3)
+    {
+        const string unopened = "unable to open object file: ";
+        var result = new List<string>();
+        int shown = 0, hidden = 0, countAt = -1;
+        foreach (var w in warnings)
+        {
+            if (w.StartsWith(NoDebugMap, StringComparison.Ordinal))
+                continue;
+            if (!w.StartsWith(unopened, StringComparison.Ordinal) || shown < maxUnopened)
+            {
+                result.Add(w);
+                if (w.StartsWith(unopened, StringComparison.Ordinal) && ++shown == maxUnopened)
+                    countAt = result.Count;
+            }
+            else
+                hidden++;
+        }
+        if (hidden > 0)
+            result.Insert(countAt, $"and {hidden} more object files could not be opened.");
+        return result;
+    }
+
     // dsymutil's Info.plist: the identifier and versions of the bundle the executable is in (its
     // Info.plist next to it, or in the folder above for Contents/MacOS), else defaults named after
     // the .dSYM.
@@ -187,9 +220,27 @@ public static class DSym
         return objects;
     }
 
+    /// <summary>
+    /// The file a debug map's N_OSO path names on this host. zig's linker makes each object's path
+    /// absolute with POSIX rules on every host (std.fs.path.resolvePosix of the working directory
+    /// and the input), so on Windows an absolute input is appended to the working directory:
+    /// "C:\work\app/D:\packs\libxamarin.a(runtime.o)". No real Windows path has a drive after a
+    /// '/', so the last "/X:\" or "/X:/" starts the path that was meant.
+    /// </summary>
+    public static string ObjectPath(string debugMapPath, bool windowsHost)
+    {
+        if (!windowsHost)
+            return debugMapPath;
+        for (int i = debugMapPath.Length - 3; i > 0; i--)
+            if (debugMapPath[i - 1] == '/' && char.IsAsciiLetter(debugMapPath[i]) && debugMapPath[i + 1] == ':' && debugMapPath[i + 2] is '\\' or '/')
+                return debugMapPath[i..];
+        return debugMapPath;
+    }
+
     // "lib.a(member.o)" -> the member's bytes; a plain path -> the file.
     static byte[]? LoadObject(string path, uint cpuType, Dictionary<string, Dictionary<string, byte[]>> archives)
     {
+        path = ObjectPath(path, OperatingSystem.IsWindows());
         if (path.EndsWith(')') && path.LastIndexOf('(') is int open and > 0)
         {
             string archive = path[..open], member = path[(open + 1)..^1];
@@ -377,12 +428,19 @@ public static class DSym
 
         var output = new Output();
         var archives = new Dictionary<string, Dictionary<string, byte[]>>(StringComparer.Ordinal);
-        foreach (var debug in DebugMap(exe))
+        var debugMap = DebugMap(exe);
+        // Apple's dsymutil says the same of an executable linked without debug information.
+        if (debugMap.Count == 0)
+            warnings.Add(NoDebugMap + ": its symbol table has no debug map (N_OSO stabs), so the .dSYM has no debug information.");
+        int unopened = 0;
+        foreach (var debug in debugMap)
         {
             byte[]? bytes = LoadObject(debug.Path, exe.CpuType, archives);
             if (bytes is null)
             {
                 warnings.Add($"unable to open object file: {debug.Path}");
+                if (++unopened == debugMap.Count)
+                    warnings.Add($"none of the {debugMap.Count} object files in the debug map could be opened, so the .dSYM has no debug information.");
                 continue;
             }
             MachO obj;

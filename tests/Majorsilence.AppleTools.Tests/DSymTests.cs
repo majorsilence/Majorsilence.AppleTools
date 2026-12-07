@@ -147,8 +147,66 @@ public class DSymTests
 
         var warnings = DSym.Write(Path.Combine(dir, "App"), Path.Combine(dir, "App.dSYM"));
 
-        await Assert.That(warnings.Single()).Contains("gone.o");
+        await Assert.That(warnings[0]).Contains("gone.o");
+        await Assert.That(warnings[1]).Contains("none of the 1 object files");
+        await Assert.That(warnings.Count).IsEqualTo(2);
         await Assert.That(File.Exists(Path.Combine(dir, "App.dSYM", "Contents", "Resources", "DWARF", "App"))).IsTrue();
+    }
+
+    [Test]
+    public async Task WarnsAboutAnExecutableWithNoDebugMap()
+    {
+        string dir = Directory.CreateTempSubdirectory("dsym-nomap-").FullName;
+        File.WriteAllBytes(Path.Combine(dir, "App"), MachO(2, [new("__TEXT", "__text", TextBase, new byte[0x20])], [("_f", 0x0f, 1, TextBase)], []));
+
+        var warnings = DSym.Write(Path.Combine(dir, "App"), Path.Combine(dir, "App.dSYM"));
+
+        await Assert.That(warnings.Single()).StartsWith("no debug symbols in executable");
+        await Assert.That(DSym.SummarizeWarnings(warnings)).IsEmpty();
+    }
+
+    // zig's linker joins the working directory and each input with POSIX rules on every host,
+    // so on Windows an absolute input ends up after the working directory.
+    [Test]
+    [Arguments(@"C:\work\app/D:\a\obj\IBTest.o", @"D:\a\obj\IBTest.o")]
+    [Arguments(@"C:\work\app/D:\packs\libxamarin.a(runtime.o)", @"D:\packs\libxamarin.a(runtime.o)")]
+    [Arguments(@"C:\work\app/D:/a/obj/IBTest.o", "D:/a/obj/IBTest.o")]
+    [Arguments(@"C:\work\app/C:\root/obj\x.o", @"C:\root/obj\x.o")]
+    [Arguments(@"C:\work\app/obj\Release\x.o", @"C:\work\app/obj\Release\x.o")]
+    [Arguments(@"D:\a\obj\IBTest.o", @"D:\a\obj\IBTest.o")]
+    public async Task RecoversWindowsObjectPathsFromZigsDebugMap(string debugMapPath, string expected)
+    {
+        await Assert.That(DSym.ObjectPath(debugMapPath, windowsHost: true)).IsEqualTo(expected);
+        await Assert.That(DSym.ObjectPath(debugMapPath, windowsHost: false)).IsEqualTo(debugMapPath);
+    }
+
+    [Test]
+    [RunOn(TUnit.Core.Enums.OS.Windows)]
+    public async Task ReadsObjectsWhoseWindowsPathZigAppendedToTheWorkingDirectory()
+    {
+        string dir = Directory.CreateTempSubdirectory("dsym-win-").FullName;
+        var (obj, lowPcs) = Object();
+        File.WriteAllBytes(Path.Combine(dir, "a.o"), obj);
+        File.WriteAllBytes(Path.Combine(dir, "App"), Executable(Environment.CurrentDirectory + "/" + Path.Combine(dir, "a.o")));
+
+        var warnings = DSym.Write(Path.Combine(dir, "App"), Path.Combine(dir, "App.dSYM"));
+
+        await Assert.That(warnings).IsEmpty();
+        byte[] info = Contents(File.ReadAllBytes(Path.Combine(dir, "App.dSYM", "Contents", "Resources", "DWARF", "App")), "__debug_info");
+        await Assert.That(U64(info, lowPcs[1])).IsEqualTo(TextBase + 0x100);
+    }
+
+    [Test]
+    public async Task SummarizesMissingObjectsForTheBuildLog()
+    {
+        var warnings = Enumerable.Range(0, 5).Select(i => $"unable to open object file: /o/{i}.o").Append("none of the 5 object files in the debug map could be opened").ToList();
+
+        var summary = DSym.SummarizeWarnings(warnings);
+
+        await Assert.That(string.Join("\n", summary)).IsEqualTo(string.Join("\n",
+            "unable to open object file: /o/0.o", "unable to open object file: /o/1.o", "unable to open object file: /o/2.o",
+            "and 2 more object files could not be opened.",
+            "none of the 5 object files in the debug map could be opened"));
     }
 
     // ------------------------------------------------------------------ Mach-O helpers
