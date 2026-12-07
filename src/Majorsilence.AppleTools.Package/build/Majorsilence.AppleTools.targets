@@ -197,6 +197,23 @@
           StandardOutputImportance="Low" />
   </Target>
 
+  <!-- The workload's DSymUtil task logs dsymutil's output only when it fails, so a .dSYM left
+       without debug information (object files it couldn't open) would go unnoticed. The
+       stand-in writes its warnings to X.dSYM.apple-tools-warnings: report them, then remove it. -->
+  <Target Name="_AppleToolsDSymWarnings"
+          Condition="'$(_AppleToolsActive)' == 'true' and '@(_GenerateDSymItems)' != ''"
+          AfterTargets="_GenerateDSym">
+    <ItemGroup>
+      <_AppleToolsDSymWarningsFile Include="@(_GenerateDSymItems->'%(DSymDir).apple-tools-warnings')" />
+      <_AppleToolsDSymWarningsFile Remove="@(_AppleToolsDSymWarningsFile)" Condition="!Exists('%(Identity)')" />
+    </ItemGroup>
+    <ReadLinesFromFile File="%(_AppleToolsDSymWarningsFile.Identity)" Condition="'@(_AppleToolsDSymWarningsFile)' != ''">
+      <Output TaskParameter="Lines" ItemName="_AppleToolsDSymWarning" />
+    </ReadLinesFromFile>
+    <Warning Text="%(_AppleToolsDSymWarning.Identity)" Condition="'@(_AppleToolsDSymWarning)' != ''" />
+    <Delete Files="@(_AppleToolsDSymWarningsFile)" />
+  </Target>
+
   <!-- Tool names the workload (and the ILCompiler targets' probes) launch. -->
   <ItemGroup Condition="'$(_AppleToolsActive)' == 'true'">
     <!-- zip: the workload packs the .ipa with `zip -r -y` off Windows; ours keeps file modes and
