@@ -17,8 +17,9 @@ libraries. The rules are in `IosStubs` (Majorsilence.AppleTools).
 - the undefined symbols of the iOS NativeAOT and Microsoft.iOS runtime packs' native libraries;
 - the undefined symbols of well-known third-party static libraries: MAUI's Swift interop (MIT), and
   Firebase Analytics and Google App Measurement (Google's binaries, under the Firebase terms of
-  service; only the names of the Apple symbols they import are read, and nothing of theirs is in
-  the stubs). Their own frameworks get no stub, so an app links the real ones;
+  service), and on iOS the Google Maps SDK (Google's binary, under the Google Maps Platform terms
+  of service); only the names of the Apple symbols they import are read, and nothing of theirs is
+  in the stubs. Their own frameworks get no stub, so an app links the real ones;
 - Microsoft.iOS.dll's P/Invoke entry points, `[Field]` globals and wrapper classes;
 - zig's libSystem list, and the C++ ABI's runtime entry points.
 

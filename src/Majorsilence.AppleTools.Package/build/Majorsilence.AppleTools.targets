@@ -305,7 +305,7 @@
     <Error Condition="!Exists('$(AppleToolsXcodeDir)/Contents/version.plist')"
            Text="apple-tools: no Xcode found at '$(AppleToolsXcodeDir)'. Set AppleToolsXcodeDir to an Xcode folder, or leave it unset to build without one." />
     <Error Condition="'$(PublishAot)' != 'true' or '$(_IsPublishing)' != 'true'"
-           Text="apple-tools: building iOS apps without a Mac requires Native AOT: use `dotnet publish -r ios-arm64 -p:PublishAot=true` (for the simulator: `dotnet build -r iossimulator-arm64 -p:PublishAot=true -p:_IsPublishing=true`). The Mono runtime's iOS AOT compiler only exists for macOS hosts." />
+           Text="apple-tools: building iOS apps without a Mac requires Native AOT, and this build is not using it (PublishAot='$(PublishAot)', _IsPublishing='$(_IsPublishing)'). The Majorsilence.AppleTools SDK turns it on unless the project sets PublishAot or AppleToolsDefaultNativeAot=false: remove that, or set &lt;PublishAot&gt;true&lt;/PublishAot&gt; in the app's project. The Mono runtime's iOS AOT compiler only exists for macOS hosts." />
 
     <PropertyGroup>
       <!-- Point the workload at the chosen Xcode instead of xcode-select. -->

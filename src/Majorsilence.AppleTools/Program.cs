@@ -257,8 +257,9 @@ static class Tools
                     if (Debug)
                         Console.Error.WriteLine("apple-tools: native aot sections: " + line);
             }
-            catch (AppleToolException)
+            catch
             {
+                // Leave no unrepaired (or half-written) executable for an incremental build to reuse.
                 File.Delete(args[output + 1]);
                 throw;
             }
@@ -289,7 +290,8 @@ static class Tools
         for (int i = 0; i + 1 < clangArgs.Count; i++)
             if (clangArgs[i] is "-framework" or "-weak_framework")
                 inputs.AddRange(frameworkDirs.Select(d => Path.Combine(d, clangArgs[i + 1] + ".framework", clangArgs[i + 1])).Where(File.Exists).Take(1));
-        var analysis = MachoAutolink.Analyze(inputs, clangArgs[a + 1], objC: clangArgs.Contains("-ObjC"));
+        var forceLoaded = clangArgs.Select((x, i) => (x, i)).Where(t => t.x == "-force_load" && t.i + 1 < clangArgs.Count).Select(t => clangArgs[t.i + 1]).ToHashSet(StringComparer.Ordinal);
+        var analysis = MachoAutolink.Analyze(inputs, clangArgs[a + 1], objC: clangArgs.Contains("-ObjC"), forceLoaded);
         referenced = analysis.Undefined;
         weakOnly = analysis.WeakOnly;
         return MachoAutolink.Resolve(analysis.Options, SearchDirs(zigArgs, "-L"), SearchDirs(zigArgs, "-F"), zigArgs.ToList(), out missing, onlyNeeded ? analysis.Undefined : null);

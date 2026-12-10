@@ -65,7 +65,7 @@ Add the SDK to the app's project file:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Majorsilence.AppleTools" Version="0.3.0" />
+  <Sdk Name="Majorsilence.AppleTools" Version="0.7.0" />
   <PropertyGroup>
     <TargetFramework>net10.0-ios</TargetFramework>
   </PropertyGroup>
@@ -188,5 +188,10 @@ apple-tools device log                          # the device's log
 
 ## What isn't supported
 
-Metal shaders, Core ML models, SceneKit assets and texture atlases need Apple's own compilers; a project that uses them stops with an error naming the item. The [reference](reference.md#whats-covered) lists what the storyboard and
+Metal shaders, Core ML models, SceneKit assets and texture atlases need Apple's own compilers; a project that uses them stops with an error naming the item.
+
+Code that only works on Mono doesn't run: the app is Native AOT, so `UseInterpreter` has no effect,
+and code the build warns about with IL3050 (dynamic code, `Reflection.Emit`) or that calls
+`Assembly.GetCallingAssembly()` throws `PlatformNotSupportedException` when it runs; see
+[Native AOT](reference.md#native-aot). macOS apps (`net10.0-macos`) aren't supported. The [reference](reference.md#whats-covered) lists what the storyboard and
 asset catalog compilers cover.

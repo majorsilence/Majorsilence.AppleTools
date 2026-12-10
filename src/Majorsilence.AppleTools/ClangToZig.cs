@@ -287,15 +287,15 @@ public static class ClangToZig
         }
     }
 
-    /// <summary>
-    /// Whether a failed zig link's output shows nothing but undefined Objective-C class symbols
-    /// (and the notes that go with them) - the case a stub link resolves by flat lookup.
-    /// </summary>
     /// <summary>The Objective-C class (and metaclass) symbols zig reports undefined, in order, once each.</summary>
     public static List<string> UndefinedObjCClasses(string zigOutput) =>
         System.Text.RegularExpressions.Regex.Matches(zigOutput, @"^error: undefined symbol: (_OBJC_(?:META)?CLASS_\$_\S+)\s*$", System.Text.RegularExpressions.RegexOptions.Multiline)
             .Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal).ToList();
 
+    /// <summary>
+    /// Whether a failed zig link's output shows nothing but undefined Objective-C class symbols
+    /// (and the notes that go with them) - the case a stub link resolves by flat lookup.
+    /// </summary>
     public static bool OnlyObjCClassesUndefined(string zigOutput)
     {
         bool any = false;

@@ -19,7 +19,6 @@
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="'$(IBTestPlatform)' == 'maccatalyst'">17.0</SupportedOSPlatformVersion>
     <ApplicationId>com.companyname.ibtest</ApplicationId>
-    <PublishAot>true</PublishAot>
   </PropertyGroup>
   <ItemGroup>
     <!-- IBTestShareExtension=false leaves the extension out: the iOS workload (with Xcode too)

@@ -37,7 +37,7 @@ public static class WorkloadInstaller
     /// <param name="platforms">Workloads to install: "ios" (the default), "maccatalyst" and/or "maui".</param>
     public static async Task<int> RunAsync(string? requested, string dotnet, TextWriter log, IReadOnlyList<string>? platforms = null)
     {
-        platforms = platforms is { Count: > 0 } ? platforms : ["ios"];
+        platforms = platforms is { Count: > 0 } ? [.. platforms.Distinct(StringComparer.OrdinalIgnoreCase)] : ["ios"];
         foreach (var p in platforms)
             if (!Platforms.Contains(p))
                 throw new AppleToolException($"apple-tools: unknown platform '{p}' (supported: {string.Join(", ", Platforms)}).");
@@ -123,7 +123,7 @@ public static class WorkloadInstaller
     /// </summary>
     public static List<(string Id, string Version)> ResolvePacks(string manifestsDir, string iosVersion, string rid, IReadOnlyList<string>? platforms = null, string? mauiVersion = null)
     {
-        platforms = platforms is { Count: > 0 } ? WithMauiTargets(platforms) : ["ios"];
+        platforms = platforms is { Count: > 0 } ? WithMauiTargets([.. platforms.Distinct(StringComparer.OrdinalIgnoreCase)]) : ["ios"];
         var pinned = platforms.Where(p => p != "maui").Select(Manifest).ToDictionary(m => m, _ => iosVersion, StringComparer.OrdinalIgnoreCase);
         if (platforms.Contains("maui") && mauiVersion is not null)
             pinned[MauiManifest] = mauiVersion;
