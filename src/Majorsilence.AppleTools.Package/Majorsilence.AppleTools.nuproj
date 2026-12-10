@@ -16,7 +16,7 @@
     <Authors>Peter Gill</Authors>
     <Company>Majorsilence</Company>
     <Copyright>Copyright (C) 2026 Peter Gill</Copyright>
-    <Description>Build .NET iOS apps (net*-ios, Native AOT) on Linux, Windows and macOS without Xcode. An MSBuild SDK that replaces the Xcode tools the iOS workload calls (xcrun, clang through zig, codesign, ibtool, actool, ditto, ...) with open-source C# implementations, and links against stubs made without the Apple SDK. For local development builds, not App Store distribution.</Description>
+    <Description>Build .NET iOS and Mac Catalyst apps (net*-ios, net*-maccatalyst, .NET MAUI; Native AOT) on Linux, Windows and macOS without Xcode. An MSBuild SDK that replaces the Xcode tools the iOS workload calls (xcrun, clang through zig, codesign, ibtool, actool, ditto, ...) with open-source C# implementations, and links against stubs made without the Apple SDK. For local development builds, not App Store distribution.</Description>
     <PackageProjectUrl>https://github.com/majorsilence/Majorsilence.AppleTools</PackageProjectUrl>
     <RepositoryUrl>https://github.com/majorsilence/Majorsilence.AppleTools</RepositoryUrl>
     <PackageLicenseExpression>MIT OR Apache-2.0 OR BSD-3-Clause</PackageLicenseExpression>
@@ -33,7 +33,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="build/Majorsilence.AppleTools.props;build/Majorsilence.AppleTools.targets;build/Majorsilence.AppleTools.Windows.targets;build/Majorsilence.AppleTools.Run.targets;build/AppleToolsZig.targets;build/AppleToolsZigVersion.props" Pack="true" PackagePath="build" />
+    <None Include="build/Majorsilence.AppleTools.props;build/Majorsilence.AppleTools.targets;build/Majorsilence.AppleTools.Windows.targets;build/Majorsilence.AppleTools.Run.targets;build/Majorsilence.AppleTools.Defaults.targets;build/AppleToolsZig.targets;build/AppleToolsZigVersion.props" Pack="true" PackagePath="build" />
     <None Include="Sdk/Sdk.targets" Pack="true" PackagePath="Sdk" />
     <!-- Compiled with zig on first use by the consumer's targets. -->
     <None Include="../launcher/*.c" Pack="true" PackagePath="tools/launcher" />

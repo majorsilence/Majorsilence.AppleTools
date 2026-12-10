@@ -6,12 +6,29 @@ macOS without Xcode or the Apple SDK.
 
 These builds are for local development only, not App Store or TestFlight distribution.
 
-**Setting up a machine?** Start with [docs/getting-started.md](docs/getting-started.md):
+**Setting up a machine?** Start with [docs/getting-started.md](https://github.com/majorsilence/Majorsilence.AppleTools/blob/main/docs/getting-started.md):
 
 ```sh
 dotnet tool install -g Majorsilence.AppleTools.Cli
 apple-tools doctor
 ```
+
+Then add the SDK to the app's project and build as usual; Native AOT is turned on for you (it is
+the only way to build iOS apps off a Mac, so the app and its libraries must work under it):
+
+```xml
+<Sdk Name="Majorsilence.AppleTools" Version="0.7.0" />
+```
+
+```sh
+dotnet build -c Release -r iossimulator-arm64     # simulator
+dotnet publish -c Release -r ios-arm64 \
+  -p:AppleToolsSignP12File=dev.p12 -p:AppleToolsSignP12PasswordFile=dev.p12.password \
+  -p:AppleToolsProvisioningProfile=MyApp_Development.mobileprovision   # device
+```
+
+[docs/reference.md](https://github.com/majorsilence/Majorsilence.AppleTools/blob/main/docs/reference.md) covers signing, Mac Catalyst, .NET MAUI, the properties
+and what is covered.
 
 ## What is here
 
@@ -34,7 +51,7 @@ For people setting up a machine (`apple-tools <command>`; `apple-tools help` lis
 | Command | What it does |
 | --- | --- |
 | `doctor` | Checks the .NET SDK, the iOS and Mac Catalyst workloads, zig, and optionally a `.p12`, provisioning profile and bundle ID |
-| `install-workload` | Installs the iOS (and, with `--platforms maccatalyst`, Mac Catalyst) workload's packs on any host, including Linux |
+| `install-workload` | Installs the iOS workload's packs on any host, including Linux; `--platforms maccatalyst` adds Mac Catalyst, `maui` adds .NET MAUI for iOS (`maccatalyst,maui` for MAUI on Mac Catalyst) |
 | `signing-request` | Makes a private key and certificate signing request for the Apple Developer portal |
 | `signing-import` | Combines the portal's certificate with that key into the `.p12` builds sign with |
 | `provision` | Sets up development signing through the App Store Connect API: certificate, app ID, device and profile |
@@ -64,7 +81,7 @@ The Xcode stand-ins builds run:
 | `car-dump`, `nib-dump`, `vector-render` | Inspect compiled catalogs, nibs and vector images |
 
 The package's MSBuild targets (`src/Majorsilence.AppleTools.Package/build`) put wrappers named
-after each tool first on `PATH` for the build; [docs/reference.md](docs/reference.md) has the
+after each tool first on `PATH` for the build; [docs/reference.md](https://github.com/majorsilence/Majorsilence.AppleTools/blob/main/docs/reference.md) has the
 properties and what is covered.
 
 ## Packages
@@ -80,8 +97,8 @@ sources compiled with zig on the build host (`tools/launcher/`) and the linker s
 build instead. To pack locally:
 
 ```sh
-dotnet pack src/Majorsilence.AppleTools.Package/Majorsilence.AppleTools.nuproj -c Release -p:Version=0.3.0-dev
-dotnet pack src/Majorsilence.AppleTools.Cli -c Release -p:Version=0.3.0-dev
+dotnet pack src/Majorsilence.AppleTools.Package/Majorsilence.AppleTools.nuproj -c Release -p:Version=0.7.0-dev
+dotnet pack src/Majorsilence.AppleTools.Cli -c Release -p:Version=0.7.0-dev
 ```
 
 The packages go to `artifacts/`. Pushing a tag `v<version>` publishes both to nuget.org

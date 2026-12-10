@@ -160,7 +160,7 @@ exports:
                         _UIActivityTypePostToTwitter, _UIActivityTypePostToVimeo,
                         _UIActivityTypePostToWeibo, _UIActivityTypePrint,
                         _UIActivityTypeSaveToCameraRoll, _UIActivityTypeSharePlay,
-                        _UIApplicationBackgroundFetchIntervalMinimum,
+                        _UIAnimationDragCoefficient, _UIApplicationBackgroundFetchIntervalMinimum,
                         _UIApplicationBackgroundFetchIntervalNever,
                         _UIApplicationBackgroundRefreshStatusDidChangeNotification,
                         _UIApplicationCategoryDefaultErrorDomain,

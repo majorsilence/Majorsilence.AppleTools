@@ -114,7 +114,7 @@ jobs:
 
       # AppleToolsForce: use the tools even on a Mac with Xcode.
       - name: Simulator build
-        run: dotnet build test/ios/IBTest -c Release -r iossimulator-arm64 -p:_IsPublishing=true -p:AppleToolsForce=true
+        run: dotnet build test/ios/IBTest -c Release -r iossimulator-arm64 -p:AppleToolsForce=true
 
       - name: Signed device build
         run: |
@@ -138,7 +138,7 @@ jobs:
       - name: Universal simulator build
         if: matrix.host != 'macos' && matrix.workload == '27.0.10722'
         # Without the share extension: the workload can't merge per-architecture extensions (see IBTest.csproj).
-        run: dotnet build test/ios/IBTest -c Release -p:_IsPublishing=true -p:AppleToolsForce=true -p:IBTestShareExtension=false "-p:RuntimeIdentifiers=\"iossimulator-arm64;iossimulator-x64\""
+        run: dotnet build test/ios/IBTest -c Release -p:AppleToolsForce=true -p:IBTestShareExtension=false "-p:RuntimeIdentifiers=\"iossimulator-arm64;iossimulator-x64\""
 
       - name: Collect the universal app
         if: matrix.host != 'macos' && matrix.workload == '27.0.10722'
@@ -231,7 +231,7 @@ jobs:
 
       # AppleToolsForce: on the Mac too, use the tools and the stand-in Xcode, not the runner's Xcode.
       - name: Mac Catalyst build
-        run: dotnet build test/ios/IBTest -c Release -r maccatalyst-arm64 -p:_IsPublishing=true -p:AppleToolsForce=true -p:IBTestPlatform=maccatalyst
+        run: dotnet build test/ios/IBTest -c Release -r maccatalyst-arm64 -p:AppleToolsForce=true -p:IBTestPlatform=maccatalyst
 
       - name: Collect
         run: |

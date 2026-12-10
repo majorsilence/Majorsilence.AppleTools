@@ -254,11 +254,15 @@ public class StubLinkTests
         s.Lib("libUIKit", "/System/UIKit", ["_OBJC_CLASS_$_NSLayoutConstraint"]);
         s.Lib("libobjc", "/usr/lib/libobjc.A.dylib", ["_OBJC_CLASS_$_NSObject"]);
 
+        var flat = new HashSet<string>(StringComparer.Ordinal);
         var args = StubLink.Prepare([.. Device, $"-L{s.Root}/usr/lib", "-lobjc", "-lUIKit"], s.Root, s.LinkRoot,
             autolinkStart: Device.Length + 2, referenced: new HashSet<string> { "_OBJC_CLASS_$_NSLayoutConstraint", "_OBJC_CLASS_$_NSObject" },
-            flatObjCClasses: true);
+            flatObjCClasses: true, flatClasses: flat);
 
         await Assert.That(args).Contains("-lUIKit");
+        // Reported as the SDK's, so an undefined class that isn't one can be told apart.
+        await Assert.That(flat).Contains("_OBJC_CLASS_$_NSLayoutConstraint");
+        await Assert.That(flat).DoesNotContain("_OBJC_CLASS_$_NSObject");
         await Assert.That(s.Exports("libUIKit")).DoesNotContain("_OBJC_CLASS_$_NSLayoutConstraint");
         await Assert.That(s.Exports("libobjc")).Contains("_OBJC_CLASS_$_NSObject");
     }

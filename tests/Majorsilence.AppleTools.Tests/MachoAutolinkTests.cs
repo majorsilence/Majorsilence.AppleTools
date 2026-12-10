@@ -154,6 +154,21 @@ public class MachoAutolinkTests
     }
 
     [Test]
+    public async Task ForceLoadedArchiveMembersAreLoaded()
+    {
+        // -force_load links every member, referenced or not, so what they ask for and leave
+        // undefined counts too (a binding's library importing the Swift runtime).
+        var main = Temp(Object(Arm64, ["_main"]));
+        var lib = Temp(Archive(("Unused.o", Object(Arm64, ["_unused", "-_swift_retain"], ["-lswiftCore"]))));
+
+        await Assert.That(MachoAutolink.Collect([main, lib], "arm64")).IsEmpty();
+
+        var analysis = MachoAutolink.Analyze([main, lib], "arm64", forceLoaded: [lib]);
+        await Assert.That(analysis.Options.Select(o => string.Join(' ', o))).IsEquivalentTo(new[] { "-lswiftCore" });
+        await Assert.That(analysis.Undefined).IsEquivalentTo(new[] { "_swift_retain" });
+    }
+
+    [Test]
     public async Task HiddenDefinitionsDoNotLoadAMember()
     {
         // Private externs aren't in an archive's table of contents.

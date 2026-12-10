@@ -59,10 +59,13 @@ public class ClangToZigTests
             "-Lobj/nativelibraries", "-lSystem.Native", "-miphonesimulator-version-min=15.0", "-isysroot", Sdk, "-arch", "arm64",
             "-lxamarin-dotnet-nativeaot", "-rpath", "@executable_path", "-framework", "UIKit", "obj/native/App.o",
             "-o", "obj/nativelibraries/App", "-dead_strip", "-exported_symbols_list", "obj/mtouch-symbols.list",
-            "-lstdc++", "-lobjc", "-lswiftCore", "-Wl,-framework,CryptoKit",
+            "-lstdc++", "-lobjc", "-lswiftCore", "-Wl,-framework,CryptoKit", "-force_load", "/pkgs/TelerikUI.xcframework/libTelerikUI.a",
         ]);
 
         await Assert.That(inv.Driver).IsEqualTo("cc");
+        // zig cc would drop "-force_load <path>" as an unused argument.
+        await Assert.That(inv.Args).Contains("-Wl,-force_load,/pkgs/TelerikUI.xcframework/libTelerikUI.a");
+        await Assert.That(inv.Args).DoesNotContain("-force_load");
         await Assert.That(inv.Args).Contains("-Wl,-rpath,@executable_path");
         await Assert.That(inv.Args).Contains("-Wl,-dead_strip");
         await Assert.That(inv.Args).DoesNotContain("-rpath");

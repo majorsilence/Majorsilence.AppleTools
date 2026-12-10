@@ -13,6 +13,16 @@ public class AdhocSigningTests
     static uint SuperBlobLength(byte[] signed, uint offset) => BinaryPrimitives.ReadUInt32BigEndian(signed.AsSpan((int)offset + 4));
 
     [Test]
+    public async Task AFileThatIsNotCodeIsToldApart()
+    {
+        // The workload signs a bundle's Metal libraries one by one (Google Maps' GMSShaders.metallib);
+        // codesign leaves what isn't Mach-O to its bundle's resource seal.
+        await Assert.That(MachoSigner.IsMachO([.. "MTLB"u8, 1, 0, 2, 0])).IsFalse();
+        await Assert.That(MachoSigner.IsMachO(DeviceSigningTests.Executable(SimulatorPlatform, reserveSignature: true))).IsTrue();
+        await Assert.That(MachoSigner.IsMachO([0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2])).IsTrue();
+    }
+
+    [Test]
     public async Task TheSignatureAreaIsTheSignaturePlus8RoundedTo16()
     {
         byte[] signed = MachoSigner.Sign(DeviceSigningTests.Executable(SimulatorPlatform, reserveSignature: true), new SignOptions("libtest"));

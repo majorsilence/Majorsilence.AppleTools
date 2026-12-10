@@ -36,11 +36,45 @@ public class SceneDelegate : UIResponder, IUIWindowSceneDelegate {
 		int i = Array.IndexOf (args, "--storyboard");
 		string name = i >= 0 && i + 1 < args.Length ? args [i + 1] : "Showcase";
 		Log.Line ("loading storyboard " + name);
+		RuntimeCheck ();
 		Window = new UIWindow ((UIWindowScene) scene);
 		Window.RootViewController = name == "Assets" ? new AssetsViewController () : UIStoryboard.FromName (name, null).InstantiateInitialViewController ();
 		Log.Line ("initial " + Window.RootViewController?.GetType ().Name + " / " + Window.RootViewController?.Class.Name);
 		Window.MakeKeyAndVisible ();
 	}
+
+	// Native AOT's GC walks the managed frames on the stack and reads each one's GC information, and
+	// an exception unwinds through them: both need the link to keep the managed code where the
+	// runtime registers it and the EH table it reads (Majorsilence.AppleTools' NativeAotSections).
+	// Without that the app stops on its first collection.
+	static void RuntimeCheck ()
+	{
+		var kept = new List<object> ();
+		int depth = Deep (8, kept);
+		var refs = kept.OfType<byte []> ().Count (b => b.Length == 64 && b [0] == 1);
+		Log.Line (depth == 9 && refs == 9 ? $"runtime gc ok collections={GC.CollectionCount (2)}" : $"FAIL runtime gc depth={depth} refs={refs}");
+	}
+
+	[System.Runtime.CompilerServices.MethodImpl (System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	static int Deep (int n, List<object> kept)
+	{
+		var mine = new byte [64];
+		mine [0] = 1;
+		kept.Add (mine);
+		if (n == 0) {
+			GC.Collect (2, GCCollectionMode.Forced, blocking: true, compacting: true);
+			GC.WaitForPendingFinalizers ();
+			try {
+				Throw ();
+			} catch (InvalidOperationException) {
+			}
+			return mine [0];
+		}
+		return Deep (n - 1, kept) + mine [0];
+	}
+
+	[System.Runtime.CompilerServices.MethodImpl (System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+	static void Throw () => throw new InvalidOperationException ("unwind through managed frames");
 }
 
 [Register ("MainViewController")]

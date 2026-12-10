@@ -36,7 +36,9 @@ Off a Mac, apps with storyboards or asset catalogs need iOS workload **26.5 or l
 
 For Mac Catalyst apps, install that workload too: `apple-tools install-workload --platforms
 ios,maccatalyst` (or `dotnet workload install maccatalyst` on Windows and macOS). See
-[Mac Catalyst](reference.md#mac-catalyst).
+[Mac Catalyst](reference.md#mac-catalyst). For .NET MAUI apps add `maui`: `apple-tools
+install-workload --platforms ios,maui` (on Linux `dotnet workload install maui-ios` refuses to
+run too).
 
 ## 3. Check the machine
 
@@ -63,17 +65,18 @@ Add the SDK to the app's project file:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Majorsilence.AppleTools" Version="0.3.0" />
+  <Sdk Name="Majorsilence.AppleTools" Version="0.7.0" />
   <PropertyGroup>
     <TargetFramework>net10.0-ios</TargetFramework>
-    <PublishAot>true</PublishAot>
   </PropertyGroup>
 </Project>
 ```
 
 ```sh
-dotnet build -c Release -r iossimulator-arm64 -p:PublishAot=true -p:_IsPublishing=true
+dotnet build -c Release -r iossimulator-arm64
 ```
+
+The app is compiled with Native AOT (the only way off a Mac); the SDK turns it on.
 
 The iOS simulator only runs on a Mac, so from Linux or Windows copy the `.app` to one to try it.
 Device builds (below) run on your iPhone or iPad directly.
@@ -157,7 +160,7 @@ still without a Mac's Keychain Access:
 `dotnet run` builds the app, installs it and starts it, with its output in the terminal:
 
 ```sh
-dotnet run -c Release -r ios-arm64 -p:PublishAot=true -p:_IsPublishing=true \
+dotnet run -c Release -r ios-arm64 \
   -p:AppleToolsSignP12File=dev.p12 -p:AppleToolsSignP12PasswordFile=dev.p12.password \
   -p:AppleToolsProvisioningProfile=dev.mobileprovision
 ```
@@ -185,5 +188,10 @@ apple-tools device log                          # the device's log
 
 ## What isn't supported
 
-Metal shaders, Core ML models, SceneKit assets and texture atlases need Apple's own compilers; a project that uses them stops with an error naming the item. The [reference](reference.md#whats-covered) lists what the storyboard and
+Metal shaders, Core ML models, SceneKit assets and texture atlases need Apple's own compilers; a project that uses them stops with an error naming the item.
+
+Code that only works on Mono doesn't run: the app is Native AOT, so `UseInterpreter` has no effect,
+and code the build warns about with IL3050 (dynamic code, `Reflection.Emit`) or that calls
+`Assembly.GetCallingAssembly()` throws `PlatformNotSupportedException` when it runs; see
+[Native AOT](reference.md#native-aot). macOS apps (`net10.0-macos`) aren't supported. The [reference](reference.md#whats-covered) lists what the storyboard and
 asset catalog compilers cover.

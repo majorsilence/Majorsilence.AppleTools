@@ -171,6 +171,10 @@ public static class MachoSigner
     /// Signs a thin Mach-O, or each architecture of a universal one (as codesign does: every
     /// slice gets its own signature, and the universal file is laid out again for the new sizes).
     /// </summary>
+    /// <summary>Whether <paramref name="data"/> is Mach-O at all: thin, 32- or 64-bit, either byte order, or universal.</summary>
+    public static bool IsMachO(ReadOnlySpan<byte> data) =>
+        data.Length >= 4 && BinaryPrimitives.ReadUInt32BigEndian(data) is 0xfeedface or 0xfeedfacf or 0xcefaedfe or 0xcffaedfe or 0xcafebabe or 0xcafebabf or 0xbebafeca or 0xbfbafeca;
+
     public static byte[] Sign(byte[] macho, SignOptions options)
     {
         if (Lipo.IsFat(macho))

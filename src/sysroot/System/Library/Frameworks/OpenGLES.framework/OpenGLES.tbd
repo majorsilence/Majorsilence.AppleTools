@@ -5,7 +5,32 @@ install-name:    '/System/Library/Frameworks/OpenGLES.framework/OpenGLES'
 compatibility-version: 0.0.0
 exports:
   - targets:         [ arm64-ios, arm64e-ios, arm64-ios-simulator, x86_64-ios-simulator ]
-    symbols:          [ _EAGLGetVersion, _kEAGLColorFormatRGB565, _kEAGLColorFormatRGBA8,
+    symbols:          [ _EAGLGetVersion, _glActiveTexture, _glAttachShader, _glBindAttribLocation,
+                        _glBindBuffer, _glBindFramebuffer, _glBindRenderbuffer, _glBindTexture,
+                        _glBindVertexArrayOES, _glBlendFunc, _glBlendFuncSeparate, _glBufferData,
+                        _glCheckFramebufferStatus, _glClear, _glClearColor, _glClearDepthf,
+                        _glClearStencil, _glColorMask, _glCompileShader, _glCreateProgram,
+                        _glCreateShader, _glCullFace, _glDeleteBuffers, _glDeleteFramebuffers,
+                        _glDeleteProgram, _glDeleteRenderbuffers, _glDeleteShader,
+                        _glDeleteTextures, _glDeleteVertexArraysOES, _glDepthFunc, _glDepthMask,
+                        _glDepthRangef, _glDetachShader, _glDisable, _glDisableVertexAttribArray,
+                        _glDiscardFramebufferEXT, _glDrawArrays, _glDrawElements, _glEnable,
+                        _glEnableVertexAttribArray, _glFinish, _glFlush, _glFramebufferRenderbuffer,
+                        _glFramebufferTexture2D, _glFrontFace, _glGenBuffers, _glGenFramebuffers,
+                        _glGenRenderbuffers, _glGenTextures, _glGenVertexArraysOES,
+                        _glGenerateMipmap, _glGetAttribLocation, _glGetError, _glGetFloatv,
+                        _glGetIntegerv, _glGetProgramInfoLog, _glGetProgramiv,
+                        _glGetRenderbufferParameteriv, _glGetShaderInfoLog, _glGetShaderiv,
+                        _glGetString, _glGetUniformLocation, _glLineWidth, _glLinkProgram,
+                        _glMapBufferOES, _glMapBufferRange, _glMultMatrixf, _glOrthof,
+                        _glPixelStorei, _glPolygonOffset, _glReadPixels, _glRenderbufferStorage,
+                        _glScalef, _glScissor, _glShaderSource, _glStencilFunc, _glStencilMask,
+                        _glStencilOp, _glTexImage2D, _glTexParameteri, _glTexSubImage2D,
+                        _glTranslatef, _glUniform1f, _glUniform1fv, _glUniform1i, _glUniform2f,
+                        _glUniform2i, _glUniform3f, _glUniform3i, _glUniform4f, _glUniform4fv,
+                        _glUniform4i, _glUniformMatrix2fv, _glUniformMatrix3fv, _glUniformMatrix4fv,
+                        _glUnmapBuffer, _glUnmapBufferOES, _glUseProgram, _glVertexAttribPointer,
+                        _glViewport, _kEAGLColorFormatRGB565, _kEAGLColorFormatRGBA8,
                         _kEAGLDrawablePropertyColorFormat, _kEAGLDrawablePropertyRetainedBacking ]
     objc-classes:     [ EAGLContext, EAGLSharegroup ]
 ...

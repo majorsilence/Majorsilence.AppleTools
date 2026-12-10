@@ -4,7 +4,7 @@
 //
 // No Apple SDK file is read: every symbol, and the library it is stubbed in, comes from the
 // MIT-licensed .NET and Microsoft.iOS packs, the symbols that static libraries apps commonly link
-// import (MAUI's interop library; Firebase Analytics and Google App Measurement, whose binaries
+// import (MAUI's interop library; Firebase Analytics, Google App Measurement and Google Maps, whose binaries
 // are Google's: only the names of the Apple symbols they import are read), zig's libSystem list,
 // and the naming rules of open-source projects (see IosStubs in Majorsilence.AppleTools for the
 // rules). Runs on any host with zig:
@@ -69,6 +69,11 @@ static class Generator
                  "GoogleAppMeasurement-12.5.0/Frameworks/GoogleAppMeasurementIdentitySupport.xcframework/ios-arm64/GoogleAppMeasurementIdentitySupport.framework/GoogleAppMeasurementIdentitySupport"),
                 ("adame.google.ios.googleappmeasurement", "12.5.0.1", Downloaded,
                  "GoogleAppMeasurement-12.5.0/Frameworks/GoogleAppMeasurementIdentitySupport.xcframework/ios-arm64_x86_64-simulator/GoogleAppMeasurementIdentitySupport.framework/GoogleAppMeasurementIdentitySupport"),
+                // Google Maps (Onion.Maui.GoogleMaps and other MAUI map controls); iOS only.
+                ("adame.google.ios.maps", "9.2.0.8", Downloaded,
+                 "Maps/Frameworks/GoogleMaps.xcframework/ios-arm64/GoogleMaps.framework/GoogleMaps"),
+                ("adame.google.ios.maps", "9.2.0.8", Downloaded,
+                 "Maps/Frameworks/GoogleMaps.xcframework/ios-arm64_x86_64-simulator/GoogleMaps.framework/GoogleMaps"),
             ]),
         new(StubPlatform.MacCatalyst, Path.Combine(RepoRoot, "src", "sysroot-maccatalyst"),
             ["maccatalyst-arm64", "maccatalyst-x64"],
@@ -85,7 +90,8 @@ static class Generator
             ]),
     ];
 
-    static readonly HttpClient Http = new();
+    // Runtime packs and Google's archives are tens of MB: more than the default 100 s allows on a slow link.
+    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(20) };
 
     public static async Task RunAsync(string[] args)
     {
@@ -192,7 +198,10 @@ static class Generator
             while (tar.GetNextEntry() is { } entry)
             {
                 string name = entry.Name.StartsWith("./", StringComparison.Ordinal) ? entry.Name[2..] : entry.Name;
-                if (name != member || entry.EntryType is not (System.Formats.Tar.TarEntryType.RegularFile or System.Formats.Tar.TarEntryType.V7RegularFile))
+                // Google's archives keep long paths in the ustar prefix field, which TarReader leaves
+                // out of the name of an entry in a GNU-flagged header: the name is then the path's
+                // tail after a '/'.
+                if (!(name == member || member.EndsWith("/" + name, StringComparison.Ordinal)) ||entry.EntryType is not (System.Formats.Tar.TarEntryType.RegularFile or System.Formats.Tar.TarEntryType.V7RegularFile))
                     continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 entry.ExtractToFile(target, overwrite: true);

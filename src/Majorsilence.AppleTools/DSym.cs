@@ -111,11 +111,11 @@ public static class DSym
 
     // ---------------------------------------------------------------- executable and debug map
 
-    sealed record Section(string Segment, string Name, ulong Addr, ulong Size, uint Offset, uint RelOff, uint NReloc);
+    internal sealed record Section(string Segment, string Name, ulong Addr, ulong Size, uint Offset, uint RelOff, uint NReloc);
 
-    sealed record Symbol(string Name, byte Type, byte Sect, ulong Value);
+    internal sealed record Symbol(string Name, byte Type, byte Sect, ulong Value);
 
-    sealed class MachO
+    internal sealed class MachO
     {
         public required byte[] Data;
         public uint CpuType, CpuSubtype, FileType;

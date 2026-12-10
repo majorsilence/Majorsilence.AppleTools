@@ -367,5 +367,18 @@ public class FirstRunTests
         });
         await Assert.That(WorkloadInstaller.ResolvePacks(manifests, "26.5.10318", "linux-x64", ["maccatalyst"]))
             .DoesNotContain(("Microsoft.iOS.Sdk.net10.0_26.5", "26.5.10318"));
+
+        // .NET MAUI: its own manifest version; maui-ios extends ios, library packs come from NuGet at restore.
+        const string maui = """{ "workloads": { "maui-ios": { "extends": ["maui-core", "ios"] }, "maui-maccatalyst": { "extends": ["maui-core", "maccatalyst"] }, "maui-core": { "abstract": true, "packs": ["Microsoft.Maui.Sdk.net10", "Microsoft.Maui.Core"] } }, "packs": { "Microsoft.Maui.Sdk.net10": { "kind": "sdk", "version": "VERSION" }, "Microsoft.Maui.Core": { "kind": "library", "version": "VERSION" } } }""";
+        Manifest("microsoft.net.sdk.maui", "10.0.110", maui.Replace("VERSION", "10.0.110"));
+        Manifest("microsoft.net.sdk.maui", "10.0.120", maui.Replace("VERSION", "10.0.120"));
+        await Assert.That(WorkloadInstaller.ResolvePacks(manifests, "26.5.10318", "linux-x64", ["maui"], "10.0.110")).IsEquivalentTo(new List<(string, string)>
+        {
+            ("Microsoft.Maui.Sdk.net10", "10.0.110"),
+            ("Microsoft.iOS.Sdk.net10.0_26.5", "26.5.10318"),
+            ("Microsoft.NET.Runtime.MonoTargets.Sdk", "10.0.2"),
+        });
+        await Assert.That(WorkloadInstaller.ResolvePacks(manifests, "26.5.10318", "linux-x64", ["maccatalyst", "maui"], "10.0.110"))
+            .DoesNotContain(("Microsoft.iOS.Sdk.net10.0_26.5", "26.5.10318"));
     }
 }

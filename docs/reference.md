@@ -21,7 +21,6 @@ New to this? Start with [getting started](getting-started.md); this page is the 
   <Sdk Name="Majorsilence.AppleTools" Version="..." />
   <PropertyGroup>
     <TargetFramework>net10.0-ios</TargetFramework>
-    <PublishAot>true</PublishAot>
   </PropertyGroup>
 </Project>
 ```
@@ -31,7 +30,7 @@ of the way unless `AppleToolsForce=true` (useful to test the off-Mac path).
 
 ```sh
 # Simulator
-dotnet build -c Release -r iossimulator-arm64 -p:PublishAot=true -p:_IsPublishing=true
+dotnet build -c Release -r iossimulator-arm64
 
 # Device (signed; see below)
 dotnet publish -c Release -r ios-arm64 \
@@ -41,8 +40,24 @@ dotnet publish -c Release -r ios-arm64 \
 ```
 
 Native AOT is required: the Mono runtime's iOS AOT compiler only exists for
-macOS hosts. Simulator RIDs can't be `dotnet publish`ed, hence the
-`build -p:_IsPublishing=true` form.
+macOS hosts. When the SDK is active it turns Native AOT on for the app (and app extension)
+projects, `dotnet build` included, unless the project sets `PublishAot` itself; set
+`AppleToolsDefaultNativeAot=false` to stop that. It is set in the app's project only: passing
+`-p:PublishAot=true` on the command line also reaches the app's plain `net10.0` libraries, which
+fail with NETSDK1203 when a RuntimeIdentifier is given.
+
+### Native AOT
+
+An app that has only been built with Mono on a Mac may need changes, or newer libraries, to run:
+
+- `UseInterpreter` and `MtouchInterpreter` have no effect; nothing is interpreted.
+- Code the build warns about with IL3050 (`RequiresDynamicCode`: `Reflection.Emit`, `MakeGenericType`
+  over value types, some serializers) and `Assembly.GetCallingAssembly()` throw
+  `PlatformNotSupportedException` when they run. If that happens during startup, the app stops
+  with `Terminating app due to uncaught exception 'System.PlatformNotSupportedException'` and a
+  stack ending at `UIApplication.Main`; break on `RhpThrowEx` in lldb to see where it came from.
+  Telerik UI for MAUI 16.0's `UseTelerik()` is one such call.
+- Trimming is on (IL2026 warnings mark reflection that may find nothing).
 
 ### Installing the iOS workload
 
@@ -56,6 +71,7 @@ dotnet tool install -g Majorsilence.AppleTools.Cli
 apple-tools install-workload            # the newest iOS workload
 apple-tools install-workload 26.5.10318 # or a given version
 apple-tools install-workload --platforms ios,maccatalyst  # Mac Catalyst too
+apple-tools install-workload --platforms ios,maui         # .NET MAUI for iOS
 ```
 
 It pins the iOS workload manifest and unpacks its SDK, reference and runtime packs
@@ -102,7 +118,9 @@ the `.app` to a Mac with a simulator, or install the `.ipa` on a device.
 
 ## Signing device builds
 
-Simulator builds are signed ad hoc and need nothing. A device build needs what
+Simulator builds are signed ad hoc and need nothing, entitlements or not (as Xcode's "Sign to
+Run Locally": a project's `CodesignKey`, such as `iPhone Developer`, is not looked for in a
+Keychain for the simulator). A device build needs what
 Xcode would otherwise find in your Keychain and `~/Library`:
 
 | Property | What it is |
@@ -200,8 +218,12 @@ build on a Mac, in the iOS simulator; see [getting started](getting-started.md#6
   code references them, and the SDK frameworks and Swift libraries those members name
   (`LC_LINKER_OPTION`) are added when the stubs have them. The stubs only list the symbols of the
   libraries they were generated from (the .NET and iOS runtime packs, MAUI 10.0.130, Firebase
-  Analytics 12.5.0.4): a library that imports other SDK symbols fails to link with
-  `undefined symbol`; open an issue naming the package and version.
+  Analytics 12.5.0.4, Google App Measurement 12.5.0, Google Maps 9.2.0): a library that imports other SDK symbols fails to link with
+  `undefined symbol`; open an issue naming the package and version. Static libraries a binding
+  force-loads (`NativeReference` with `ForceLoad`) are linked whole, as with Xcode. Objective-C
+  classes the link can't find are left to dyld when they are Apple's; when they aren't, the build
+  warns (`... Objective-C classes are not the SDK's and no linked library defines them`), because
+  the app would stop at launch: a static library or framework is missing from the link.
 - **Swift back-deployment:** Swift code in an app (from a binding's xcframework,
   say) links against the iOS Swift runtime, but Swift's back-deployment
   libraries (`swiftCompatibility56`, `swiftCompatibilityConcurrency`, ...) only
@@ -219,7 +241,7 @@ workload (on Linux: `apple-tools install-workload --platforms maccatalyst`; else
 workload install maccatalyst` also works), then:
 
 ```sh
-dotnet build -c Release -r maccatalyst-arm64 -p:_IsPublishing=true
+dotnet build -c Release -r maccatalyst-arm64
 ```
 
 (On a Mac add `-p:AppleToolsForce=true` to use the tools instead of Xcode, and
@@ -244,6 +266,7 @@ The stand-in macOS SDK's version map (Catalyst version to macOS version, for
 | Property | Default | What it does |
 | --- | --- | --- |
 | `AppleToolsSignP12File`, `AppleToolsSignP12PasswordFile`, `AppleToolsProvisioningProfile` | | Device signing; see above |
+| `AppleToolsDefaultNativeAot` | `true` | Turn on Native AOT (`PublishAot`, and `_IsPublishing` so `dotnet build` uses it) for app and app extension projects that don't set `PublishAot` |
 | `AppleToolsForce` | `false` | Use these tools on a Mac with Xcode too (to test the off-Mac path) |
 | `AppleToolsXcodeDir` | a generated stand-in | An installed `Xcode.app` to use instead (on a Mac) |
 | `AppleToolsGeneratedHeaders`, `AppleToolsLinkStubs` | `true` without an Xcode (iOS and Mac Catalyst) | Compile against generated declarations and link against the package's stubs instead of an SDK |
@@ -272,8 +295,7 @@ build on a Mac's simulator. Builds with the newest iOS workload available are
 early warnings that don't fail the run.
 
 Locally: build the tools (`dotnet build Majorsilence.AppleTools.slnx -c Release`), build the app
-for the simulator (`dotnet build test/ios/IBTest -c Release -r iossimulator-arm64
--p:_IsPublishing=true`, adding `-p:AppleToolsForce=true` on a Mac), and run
+for the simulator (`dotnet build test/ios/IBTest -c Release -r iossimulator-arm64`, adding `-p:AppleToolsForce=true` on a Mac), and run
 `test/ios/run-sim.py <simulator UDID> <IBTest.app>`.
 
 These builds are for local development only; see the README.

@@ -24,7 +24,7 @@
     <Authors>Peter Gill</Authors>
     <Company>Majorsilence</Company>
     <Copyright>Copyright (C) 2026 Peter Gill</Copyright>
-    <Description>apple-tools: set up Linux, Windows and macOS machines to build .NET iOS apps without Xcode. Checks the machine (doctor), installs the iOS workload on any host, makes the certificate signing request and .p12 for device signing without a Mac, and shows what a provisioning profile covers. For local development builds, not App Store distribution.</Description>
+    <Description>apple-tools: set up Linux, Windows and macOS machines to build .NET iOS apps without Xcode. Checks the machine (doctor), installs the iOS, Mac Catalyst and .NET MAUI workloads on any host, makes the certificate signing request and .p12 for device signing without a Mac, sets up signing through the App Store Connect API, shows what a provisioning profile covers, and installs, runs and logs apps on devices. For local development builds, not App Store distribution.</Description>
     <PackageProjectUrl>https://github.com/majorsilence/Majorsilence.AppleTools</PackageProjectUrl>
     <RepositoryUrl>https://github.com/majorsilence/Majorsilence.AppleTools</RepositoryUrl>
     <PackageLicenseExpression>MIT OR Apache-2.0 OR BSD-3-Clause</PackageLicenseExpression>

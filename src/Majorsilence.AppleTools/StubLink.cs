@@ -90,8 +90,10 @@ public static class StubLink
     /// they remain undefined for dyld's flat lookup: the sysroot only records the framework a class's
     /// binding namespace names, which decides that the framework is linked, not where the class is.
     /// </param>
+    /// <param name="flatClasses">Receives the class symbols left out that way: the ones the SDK provides.</param>
     public static List<string> Prepare(IReadOnlyList<string> zigArgs, string sysroot, string linkSysroot,
-        int autolinkStart = int.MaxValue, IReadOnlySet<string>? referenced = null, IReadOnlySet<string>? weakOnly = null, bool flatObjCClasses = false)
+        int autolinkStart = int.MaxValue, IReadOnlySet<string>? referenced = null, IReadOnlySet<string>? weakOnly = null, bool flatObjCClasses = false,
+        ISet<string>? flatClasses = null)
     {
         sysroot = Path.GetFullPath(sysroot).TrimEnd('/', '\\');
         string linkRoot = linkSysroot.TrimEnd('/', '\\');
@@ -204,6 +206,9 @@ public static class StubLink
         foreach (var e in entries.Concat(synthetic).Where(e => !drop.Contains(e)))
         {
             // Objective-C classes stay undefined, for dyld's flat lookup (see FlatObjCClasses).
+            if (flatObjCClasses && flatClasses is not null)
+                foreach (var c in e.Chosen.Keys.Where(k => IsFlatClass(k, e.InstallName)))
+                    flatClasses.Add(c);
             var symbols = e.Chosen.Where(c => !flatObjCClasses || !IsFlatClass(c.Key, e.InstallName))
                 .GroupBy(c => c.Value, c => c.Key).ToDictionary(g => g.Key, g => (IReadOnlyCollection<string>)g.ToList(), StringComparer.Ordinal);
             string text = Tbd.Write(e.InstallName, targets, symbols, e.CurrentVersion, e.CompatibilityVersion);

@@ -40,7 +40,8 @@ public static class MachoAutolink
     /// binding's static framework is linked at all (managed code finds its classes by name), and
     /// what brings in the frameworks only those members ask for (Firebase Analytics' SwiftUI).
     /// </param>
-    public static Analysis Analyze(IEnumerable<string> inputs, string arch, bool objC = false)
+    /// <param name="forceLoaded">Archives named by <c>-force_load</c>: all their members are loaded, like objects.</param>
+    public static Analysis Analyze(IEnumerable<string> inputs, string arch, bool objC = false, IReadOnlyCollection<string>? forceLoaded = null)
     {
         int cpu = arch switch
         {
@@ -54,7 +55,8 @@ public static class MachoAutolink
             byte[] data;
             try { data = File.ReadAllBytes(path); }
             catch (IOException) { continue; }
-            objects.AddRange(FromFile(data, cpu, inArchive: false));
+            bool forced = forceLoaded?.Contains(path) == true;
+            objects.AddRange(FromFile(data, cpu, inArchive: false).Select(o => forced ? o with { InArchive = false } : o));
         }
 
         bool Loaded(ObjectFile o) => !o.InArchive || (objC && o.ObjC);

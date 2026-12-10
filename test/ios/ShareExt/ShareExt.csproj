@@ -10,6 +10,5 @@
     <ApplicationId>com.companyname.ibtest.share</ApplicationId>
     <Nullable>enable</Nullable>
     <ImplicitUsings>true</ImplicitUsings>
-    <PublishAot>true</PublishAot>
   </PropertyGroup>
 </Project>
