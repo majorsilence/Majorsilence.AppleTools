@@ -1,0 +1,8 @@
+<Project>
+  <!-- For the projects under test/ios, with Directory.Build.targets: what the SDK's Sdk.props
+       does, so the Native AOT default (build/Majorsilence.AppleTools.Defaults.targets) is tested
+       too and `dotnet build -r iossimulator-arm64` needs no -p:_IsPublishing=true. -->
+  <PropertyGroup>
+    <BeforeMicrosoftNETSdkTargets>$(BeforeMicrosoftNETSdkTargets);$(MSBuildThisFileDirectory)../../src/Majorsilence.AppleTools.Package/build/Majorsilence.AppleTools.Defaults.targets</BeforeMicrosoftNETSdkTargets>
+  </PropertyGroup>
+</Project>

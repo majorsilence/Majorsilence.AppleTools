@@ -26,5 +26,6 @@ exports:
                         ___cxa_deleted_virtual, ___cxa_demangle, ___cxa_end_catch,
                         ___cxa_finalize_ranges, ___cxa_free_exception, ___cxa_get_exception_ptr,
                         ___cxa_guard_abort, ___cxa_guard_acquire, ___cxa_guard_release,
-                        ___cxa_pure_virtual, ___cxa_rethrow, ___cxa_throw, ___gxx_personality_v0 ]
+                        ___cxa_pure_virtual, ___cxa_rethrow, ___cxa_throw, ___dynamic_cast,
+                        ___gxx_personality_v0 ]
 ...

@@ -421,6 +421,21 @@
     <AppleToolsSetEnvironment Variables="@(_AppleToolsSigningEnv)" PrependToPath="$(_AppleToolsBin)" />
   </Target>
 
+  <!-- Simulator builds are signed ad hoc, as Xcode's "Sign to Run Locally" does: there is no
+       Keychain to find an identity in, and the workload asks for one whenever the app has
+       entitlements (No valid iOS code signing keys found in keychain), or the project names a key
+       for its builds on a Mac (CodesignKey "Apple Development", "iPhone Developer", ...). The
+       entitlements are still embedded, which is all the simulator reads. With a .p12
+       (AppleToolsSignP12File) the build signs with it instead, as for a device. -->
+  <Target Name="_AppleToolsSimulatorAdHoc"
+          Condition="'$(_AppleToolsActive)' == 'true' and '$(EnableCodeSigning)' == 'true' and '$(_SdkIsSimulator)' == 'true' and '$(AppleToolsSignP12File)' == ''"
+          BeforeTargets="_DetectSigningIdentity">
+    <PropertyGroup>
+      <CodesignKey>-</CodesignKey>
+      <CodesignRequireProvisioningProfile>false</CodesignRequireProvisioningProfile>
+    </PropertyGroup>
+  </Target>
+
   <ItemGroup Condition="'$(AppleToolsSignP12PasswordFile)' != ''">
     <_AppleToolsSignPasswordArg Include="$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AppleToolsSignP12PasswordFile)'))" />
   </ItemGroup>

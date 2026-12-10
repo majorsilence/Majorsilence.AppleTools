@@ -28,10 +28,11 @@ static class Tools
                  [--zig <path>] [--dotnet <path>]
               Check this machine for iOS builds: the .NET SDK, the iOS workload, zig, and the
               signing certificate and provisioning profile if given. Exits 1 if anything fails.
-          install-workload [<iOS workload version> | latest] [--platforms ios,maccatalyst] [--dotnet <path>]
+          install-workload [<iOS workload version> | latest] [--platforms ios,maccatalyst,maui] [--dotnet <path>]
               Install the iOS workload's packs into the .NET install (on Linux, where
               `dotnet workload install ios` refuses to run; works on any host). --platforms
-              maccatalyst (or ios,maccatalyst) installs the Mac Catalyst workload's too.
+              maccatalyst (or ios,maccatalyst) installs the Mac Catalyst workload's too; maui
+              adds .NET MAUI's (maui-ios, and maui-maccatalyst with maccatalyst).
 
         Signing for devices:
           signing-request --name <your name> --email <Apple ID e-mail> --key <out.key.pem> --csr <out.certSigningRequest>
@@ -216,12 +217,25 @@ static class Tools
         if (stubs is not null && !args.Contains("-c"))
         {
             linkSysroot = Directory.CreateTempSubdirectory("appletools-stubs-").FullName;
+            var sdkClasses = new HashSet<string>(StringComparer.Ordinal);
             inv = inv with
             {
-                Args = StubLink.Prepare(inv.Args, stubs.Sysroot, linkSysroot, autolinkStart, referenced, weakOnly, flatObjCClasses: true),
+                Args = StubLink.Prepare(inv.Args, stubs.Sysroot, linkSysroot, autolinkStart, referenced, weakOnly, flatObjCClasses: true, flatClasses: sdkClasses),
                 FlatObjCClasses = true,
+                SdkObjCClasses = sdkClasses,
                 ZigLibc = ClangToZig.ZigLibcFile(stubs with { Sysroot = linkSysroot }),
             };
+        }
+        // Objects with sections zig would leave out that ld64 links (NativeAotSections.LinkableCopy).
+        var linkedObjects = args.Where(a => !a.StartsWith('-') && a.EndsWith(".o", StringComparison.Ordinal) && File.Exists(a)).ToList();
+        if (!args.Contains("-c"))
+        {
+            var copies = linkedObjects.Select(o => (Original: o, Copy: NativeAotSections.LinkableCopy(o))).Where(c => c.Copy is not null).ToDictionary(c => c.Original, c => c.Copy!, StringComparer.Ordinal);
+            if (copies.Count > 0)
+            {
+                inv = inv with { Args = inv.Args.Select(a => copies.TryGetValue(a, out var c) ? c : a).ToList() };
+                linkedObjects = linkedObjects.Select(o => copies.TryGetValue(o, out var c) ? c : o).ToList();
+            }
         }
         int exit;
         try
@@ -232,6 +246,22 @@ static class Tools
         {
             if (linkSysroot is not null && !Debug)
                 Directory.Delete(linkSysroot, recursive: true);
+        }
+        // Native AOT: zig moves the managed code out of the sections the runtime finds it by
+        // (NativeAotSections); point the bootstrapper at where it went.
+        if (exit == 0 && !args.Contains("-c") && args.IndexOf("-o") is int output and >= 0 && output + 1 < args.Count && File.Exists(args[output + 1]))
+        {
+            try
+            {
+                foreach (var line in NativeAotSections.Fix(args[output + 1], linkedObjects))
+                    if (Debug)
+                        Console.Error.WriteLine("apple-tools: native aot sections: " + line);
+            }
+            catch (AppleToolException)
+            {
+                File.Delete(args[output + 1]);
+                throw;
+            }
         }
         // Like clang, leave no output behind on failure: zig can leave an empty object, which
         // the workload's incremental build would then take as up to date.
@@ -322,6 +352,13 @@ static class Tools
                 Console.Error.Write(errors);
                 return first;
             }
+            // A class the SDK doesn't have is the app's own or a library's: left to dyld, it stops
+            // the app at launch unless something loaded later defines it.
+            var unknown = ClangToZig.UndefinedObjCClasses(errors.ToString())
+                .Where(c => inv.SdkObjCClasses?.Contains(c) == false && !c.StartsWith("_OBJC_METACLASS_$_", StringComparison.Ordinal)).ToList();
+            if (unknown.Count > 0)
+                Console.Error.WriteLine($"apple-tools: warning: {unknown.Count} Objective-C classes are not the SDK's and no linked library defines them, so they are left to dyld (the app stops at launch if nothing it loads does): "
+                    + string.Join(", ", unknown.Take(10).Select(c => c["_OBJC_CLASS_$_".Length..])) + (unknown.Count > 10 ? ", ..." : "") + ". Is a static library or framework missing from the link?");
             return Exec(Zig(), [inv.Driver, .. linkArgs, "-Wl,-undefined,dynamic_lookup"], env);
         }
         finally
@@ -429,6 +466,14 @@ static class Tools
             else
             {
                 byte[] macho = File.ReadAllBytes(full);
+                // Not code (the workload signs Metal libraries, .metallib, one by one): Apple's
+                // codesign puts such a file's signature in extended attributes, which an .ipa or a
+                // copy to another host doesn't keep; the enclosing bundle's resource seal hashes it.
+                if (!MachoSigner.IsMachO(macho))
+                {
+                    Console.Error.WriteLine($"{path}: not Mach-O code; sealed as a resource by its bundle's signature");
+                    continue;
+                }
                 var signed = MachoSigner.Sign(macho, new SignOptions(identifier ?? MachoSigner.DefaultIdentifier(full, macho), signer, entitlements, HardenedRuntime: runtime));
                 File.WriteAllBytes(full, signed);
             }

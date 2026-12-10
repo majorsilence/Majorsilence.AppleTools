@@ -20,7 +20,7 @@ exports:
                         _NSManagedObjectContextDidSaveObjectIDsNotification,
                         _NSManagedObjectContextObjectsDidChangeNotification,
                         _NSManagedObjectContextWillSaveNotification,
-                        _NSMigratePersistentStoresAutomaticallyOption,
+                        _NSMigratePersistentStoresAutomaticallyOption, _NSOverwriteMergePolicy,
                         _NSPersistentCloudKitContainerEventChangedNotification,
                         _NSPersistentCloudKitContainerEventUserInfoKey,
                         _NSPersistentHistoryTokenKey, _NSPersistentHistoryTrackingKey,

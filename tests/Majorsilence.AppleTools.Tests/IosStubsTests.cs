@@ -65,6 +65,20 @@ public class IosStubsTests
         await Assert.That(Attribute("_SecRandomCopyBytes")).IsEqualTo("/System/Library/Frameworks/Security.framework/Security");
         await Assert.That(Attribute("_CFHTTPMessageCreateRequest")).IsEqualTo("/System/Library/Frameworks/CFNetwork.framework/CFNetwork");
         await Assert.That(Attribute("_sqlite3_prepare_v2")).IsEqualTo("/usr/lib/libsqlite3.dylib");
+        await Assert.That(Attribute("_CGAffineTransformConcat")).IsEqualTo("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics");
+        await Assert.That(Attribute("_CGImageSourceCreateWithData")).IsEqualTo("/System/Library/Frameworks/ImageIO.framework/ImageIO");
+        await Assert.That(Attribute("_NSOverwriteMergePolicy")).IsEqualTo("/System/Library/Frameworks/CoreData.framework/CoreData");
+        await Assert.That(Attribute("_NSInvalidArgumentException")).IsEqualTo("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
+        await Assert.That(Attribute("_NSStringFromSelector")).IsEqualTo("/System/Library/Frameworks/Foundation.framework/Foundation");
+        await Assert.That(Attribute("_glDrawElements")).IsEqualTo("/System/Library/Frameworks/OpenGLES.framework/OpenGLES");
+        await Assert.That(Attribute("_glob")).IsNotEqualTo("/System/Library/Frameworks/OpenGLES.framework/OpenGLES");
+        await Assert.That(Attribute("_OBJC_EHTYPE_id")).IsEqualTo(IosStubs.LibObjc);
+        await Assert.That(Attribute("___dynamic_cast")).IsEqualTo(IosStubs.LibCxx);
+        await Assert.That(Attribute("___NSDictionary0__")).IsEqualTo("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
+        await Assert.That(Attribute("__swiftEmptyArrayStorage")).IsEqualTo("/usr/lib/swift/libswiftCore.dylib");
+        await Assert.That(Attribute("_CTRunGetPositionsPtr")).IsEqualTo("/System/Library/Frameworks/CoreText.framework/CoreText");
+        await Assert.That(Attribute("_CATransform3DIdentity")).IsEqualTo("/System/Library/Frameworks/QuartzCore.framework/QuartzCore");
+        await Assert.That(Attribute("_kCLLocationCoordinate2DInvalid")).IsEqualTo("/System/Library/Frameworks/CoreLocation.framework/CoreLocation");
         await Assert.That(Attribute("___kCFBooleanTrue")).IsEqualTo("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
         await Assert.That(Attribute("___NSArray0__struct")).IsEqualTo("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
     }
@@ -143,6 +157,8 @@ public class IosStubsTests
             error: undefined symbol: _SomeFunction
             """;
         await Assert.That(ClangToZig.OnlyObjCClassesUndefined(classesOnly)).IsTrue();
+        await Assert.That(ClangToZig.UndefinedObjCClasses(classesOnly + "\n" + classesOnly).Count).IsEqualTo(ClangToZig.UndefinedObjCClasses(classesOnly).Count);
+        await Assert.That(ClangToZig.UndefinedObjCClasses(classesOnly).Count).IsGreaterThan(0);
         await Assert.That(ClangToZig.OnlyObjCClassesUndefined(realMissing)).IsFalse();
         await Assert.That(ClangToZig.OnlyObjCClassesUndefined("error: unable to find framework 'Foo'")).IsFalse();
         await Assert.That(ClangToZig.OnlyObjCClassesUndefined("")).IsFalse();

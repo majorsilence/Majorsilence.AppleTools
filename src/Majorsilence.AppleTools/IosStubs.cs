@@ -108,6 +108,14 @@ public static class IosStubs
         ("_nw_", "Network"), ("__nw_", "Network"),
         ("_gss_", "GSS"), ("_GSS", "GSS"), ("___gss", "GSS"),
         ("_NS", "Foundation"), ("_UI", "UIKit"),
+        // Google Maps' geometry: ImageIO's CGImage{Source,Destination,Metadata} before the rest of CG.
+        ("_CGImageSource", "ImageIO"), ("_CGImageDestination", "ImageIO"), ("_CGImageMetadata", "ImageIO"),
+        ("_kCGImageSource", "ImageIO"), ("_kCGImageDestination", "ImageIO"), ("_kCGImageMetadata", "ImageIO"), ("_kCGImageProperty", "ImageIO"),
+        ("_CG", "CoreGraphics"), ("_kCG", "CoreGraphics"),
+        ("_CATransform3D", "QuartzCore"), ("_CACurrentMediaTime", "QuartzCore"),
+        ("_CTRun", "CoreText"), ("_CTLine", "CoreText"), ("_CTFont", "CoreText"), ("_CTFrame", "CoreText"),
+        ("_CTTypesetter", "CoreText"), ("_CTParagraphStyle", "CoreText"),
+        ("_CLLocationCoordinate2D", "CoreLocation"), ("_kCLLocationCoordinate2DInvalid", "CoreLocation"),
     ];
 
     /// <summary>What to generate from.</summary>
@@ -135,7 +143,7 @@ public static class IosStubs
         "__ZSt7nothrow", "__ZSt9terminatev", "__ZSt15get_new_handlerv", "__ZSt15set_new_handlerPFvvE",
         "___cxa_allocate_exception", "___cxa_free_exception", "___cxa_throw", "___cxa_rethrow",
         "___cxa_begin_catch", "___cxa_end_catch", "___cxa_get_exception_ptr", "___cxa_current_exception_type",
-        "___cxa_call_unexpected", "___cxa_pure_virtual", "___cxa_deleted_virtual", "___cxa_bad_cast", "___cxa_bad_typeid",
+        "___cxa_call_unexpected", "___dynamic_cast", "___cxa_pure_virtual", "___cxa_deleted_virtual", "___cxa_bad_cast", "___cxa_bad_typeid",
         "___cxa_guard_acquire", "___cxa_guard_release", "___cxa_guard_abort", "___cxa_demangle", "___gxx_personality_v0",
         "__ZTVN10__cxxabiv117__class_type_infoE", "__ZTVN10__cxxabiv120__si_class_type_infoE", "__ZTVN10__cxxabiv121__vmi_class_type_infoE",
         "__ZTVN10__cxxabiv119__pointer_type_infoE", "__ZTVN10__cxxabiv123__fundamental_type_infoE",
@@ -143,6 +151,27 @@ public static class IosStubs
         "__ZNSt9bad_allocC1Ev", "__ZNSt9bad_allocD1Ev", "__ZNSt9exceptionD2Ev", "__ZNKSt9exception4whatEv",
         "__ZNSt20bad_array_new_lengthC1Ev", "__ZNSt20bad_array_new_lengthD1Ev", "__ZTVSt20bad_array_new_length",
     ];
+
+    /// <summary>
+    /// CoreGraphics' geometry and affine transform functions and constants (CGGeometry.h,
+    /// CGAffineTransform.h; CGRectMake, CGPointMake and CGSizeMake are inline): Objective-C
+    /// libraries call these more than any other C API, and not every library that does is among
+    /// the inputs (Telerik UI for MAUI's libTelerikUI.a is not on nuget.org).
+    /// </summary>
+    public static readonly string[] CoreGraphicsGeometry =
+    [.. new[]
+    {
+        "AffineTransformMake", "AffineTransformMakeTranslation", "AffineTransformMakeScale", "AffineTransformMakeRotation",
+        "AffineTransformIsIdentity", "AffineTransformTranslate", "AffineTransformScale", "AffineTransformRotate",
+        "AffineTransformInvert", "AffineTransformConcat", "AffineTransformEqualToTransform", "AffineTransformIdentity",
+        "PointApplyAffineTransform", "SizeApplyAffineTransform", "RectApplyAffineTransform",
+        "RectGetMinX", "RectGetMidX", "RectGetMaxX", "RectGetMinY", "RectGetMidY", "RectGetMaxY", "RectGetWidth", "RectGetHeight",
+        "RectEqualToRect", "RectStandardize", "RectIsEmpty", "RectIsNull", "RectIsInfinite", "RectInset", "RectIntegral",
+        "RectUnion", "RectIntersection", "RectOffset", "RectDivide", "RectContainsPoint", "RectContainsRect", "RectIntersectsRect",
+        "RectNull", "RectInfinite", "RectZero", "PointZero", "SizeZero", "PointEqualToPoint", "SizeEqualToSize",
+        "RectMakeWithDictionaryRepresentation", "RectCreateDictionaryRepresentation", "PointMakeWithDictionaryRepresentation",
+        "PointCreateDictionaryRepresentation", "SizeMakeWithDictionaryRepresentation", "SizeCreateDictionaryRepresentation",
+    }.Select(n => "_CG" + n)];
 
     /// <summary>Writes the sysroot into <paramref name="output"/> (replacing its System/ and usr/).</summary>
     public static Result Generate(Inputs inputs, string output)
@@ -162,6 +191,8 @@ public static class IosStubs
                 Want(b.Symbol, b.Library);
         foreach (var s in CxxRuntime)
             Want(s, LibCxx);
+        foreach (var s in CoreGraphicsGeometry)
+            Want(s, null);
         var zigLibSystem = Tbd.Parse(File.ReadAllText(inputs.ZigLibSystem))
             .SelectMany(l => l.Exports.Keys).Where(s => !s.StartsWith("$ld$", StringComparison.Ordinal)).ToHashSet(StringComparer.Ordinal);
         foreach (var s in zigLibSystem)
@@ -253,7 +284,7 @@ public static class IosStubs
         if (s.StartsWith("__ZN9libunwind", StringComparison.Ordinal))
             return LibSystem;
         // C++ runtime: Itanium-mangled names and the __cxa ABI (libc++ / libc++abi). __cxa_atexit is libSystem's.
-        if (s.StartsWith("__Z", StringComparison.Ordinal) || s.StartsWith("___cxa_", StringComparison.Ordinal) || s == "___gxx_personality_v0")
+        if (s.StartsWith("__Z", StringComparison.Ordinal) || s.StartsWith("___cxa_", StringComparison.Ordinal) || s is "___gxx_personality_v0" or "___dynamic_cast")
             return s is "___cxa_atexit" or "___cxa_thread_atexit" or "___cxa_finalize" ? LibSystem : LibCxx;
         if (SwiftLibrary(s, context) is { } swift)
             return swift;
@@ -279,8 +310,23 @@ public static class IosStubs
         if (s.StartsWith("_sqlite3_", StringComparison.Ordinal))
             return "/usr/lib/libsqlite3.dylib";
         // What Objective-C literals compile to (@YES and @NO, empty @[] and @{}): CoreFoundation's.
-        if (s is "___kCFBooleanTrue" or "___kCFBooleanFalse" or "___NSArray0__struct" or "___NSDictionary0__struct")
+        if (s is "___kCFBooleanTrue" or "___kCFBooleanFalse" or "___NSArray0__struct" or "___NSDictionary0__struct" or "___NSArray0__" or "___NSDictionary0__")
             return FrameworkPath("CoreFoundation");
+        // @catch (id): the catch-all exception type objc4 defines.
+        if (s == "_OBJC_EHTYPE_id")
+            return LibObjc;
+        // The empty-collection singletons Swift code (Google Maps') refers to by C name.
+        if (s is "__swiftEmptyArrayStorage" or "__swiftEmptyDictionarySingleton" or "__swiftEmptySetSingleton")
+            return "/usr/lib/swift/libswiftCore.dylib";
+        // OpenGL ES (Google Maps' renderer): Khronos' gl* entry points, in Apple's OpenGLES framework.
+        if (Regex.IsMatch(s, @"^_gl[A-Z]"))
+            return FrameworkPath("OpenGLES");
+        // NS names that aren't Foundation's: NSException's names are CoreFoundation's (Foundation
+        // re-exports it), the merge policies CoreData's (nothing re-exports CoreData).
+        if (s is "_NSGenericException" or "_NSRangeException" or "_NSInvalidArgumentException" or "_NSInternalInconsistencyException" or "_NSMallocException")
+            return FrameworkPath("CoreFoundation");
+        if (s.StartsWith("_NS", StringComparison.Ordinal) && s.EndsWith("MergePolicy", StringComparison.Ordinal))
+            return FrameworkPath("CoreData");
         foreach (var (prefix, framework) in CPrefixes)
             if (s.StartsWith(prefix, StringComparison.Ordinal))
                 return FrameworkPath(framework);

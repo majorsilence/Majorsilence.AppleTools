@@ -3,8 +3,53 @@
 Both packages, `Majorsilence.AppleTools` (the MSBuild SDK) and `Majorsilence.AppleTools.Cli` (the
 `apple-tools` .NET tool), share a version number.
 
-## Unreleased
+## 0.7.0
 
+- **Native AOT apps linked by zig no longer crash at their first garbage collection.** zig 0.17's
+  linker differs from Apple's in two ways that broke every Native AOT app built off a Mac:
+  - it folds every code section into `__TEXT,__text`, so the `__managedcode` and `__unbox` ranges
+    the runtime registers its managed code with were empty (`RhFailFast` from the stack walk).
+    After the link the stand-in finds where zig put the ILCompiler object's sections, points the
+    bootstrapper's references (its GOT loads, relaxed to `adrp`+`add` / `leaq` as ld64 does) and
+    the `section$start`/`section$end` symbols at them, and fails the link if it can't;
+  - it drops every section flagged as debug information, not only `__DWARF`'s, and ILCompiler
+    flags `.dotnet_eh_table` (exception handling and GC info) so (`SIGBUS` in the GC). The link
+    takes a copy of such an object with the flag cleared on its `__TEXT`/`__DATA` sections
+    (`<name>.apple-tools.o`, next to it).
+  The IBTest app now forces a compacting collection and unwinds an exception through managed
+  frames on launch.
+- **Native AOT is on by default** for app and app extension projects when the SDK is active,
+  `dotnet build` included, so `-p:PublishAot=true -p:_IsPublishing=true` is no longer needed. A
+  global `-p:PublishAot=true` reached the app's plain `net10.0` libraries too, which fail with
+  NETSDK1203 when a RuntimeIdentifier is given. Set `AppleToolsDefaultNativeAot=false` to opt out.
+- **Simulator builds with entitlements** are signed ad hoc, as Xcode's "Sign to Run Locally":
+  a project's `CodesignKey` (`iPhone Developer`) made the workload look for a signing identity
+  in a Keychain and fail.
+- **`apple-tools install-workload --platforms maui`** installs .NET MAUI's workload (maui-ios,
+  and maui-maccatalyst with `maccatalyst`) from the newest MAUI manifest for the SDK band;
+  `dotnet workload install maui-ios` refuses Linux too.
+- **Google Maps** (`AdamE.Google.iOS.Maps` 9.2.0, used by Onion.Maui.GoogleMaps) links: the stubs
+  are generated from it as well, and the stub generator places C APIs it couldn't before
+  (and always stubs CoreGraphics' geometry and affine transform functions, which Objective-C
+  libraries outside the inputs call, Telerik's among them):
+  CoreGraphics (`CG*`, with ImageIO's `CGImageSource`/`Destination`/`Metadata`), QuartzCore's
+  `CATransform3D*`, CoreText's `CTRun`/`CTLine`/`CTFont`/..., CoreLocation's
+  `CLLocationCoordinate2D*`, OpenGL ES (`gl*`), `___dynamic_cast`, `_OBJC_EHTYPE_id`
+  (`@catch (id)`), CoreFoundation's `___NSArray0__`/`___NSDictionary0__` and Swift's
+  `__swiftEmptyArrayStorage`; CoreData's `NS*MergePolicy` constants are no longer put in
+  Foundation (an app importing one stopped at launch: `Symbol not found`), nor NSException's
+  names, which are CoreFoundation's.
+- **Static libraries the workload force-loads are linked** (`-force_load <path>`, as for Telerik
+  UI for MAUI's `libTelerikUI.a`): zig cc dropped the argument as unused, so the library was left
+  out and its Objective-C classes, which links leave to dyld's flat lookup, were missing at launch.
+- A link warns when Objective-C classes it leaves to dyld are not the SDK's (no linked library
+  defines them): such an app used to link and then stop at launch with `symbol not found in flat
+  namespace`.
+- `codesign` leaves a file that isn't Mach-O (the workload signs Google Maps' `.metallib` Metal
+  libraries one by one) to its bundle's resource seal, as it would be in an `.ipa`, instead of
+  failing.
+- The stub generator reads Google's archives' long paths (kept in the tar header's prefix
+  field, which .NET's TarReader leaves out of the name), and allows 20 minutes a download.
 - **`.dSYM` bundles built on Windows have debug information:** zig's linker writes the debug map's
   object paths with POSIX rules on every host, so on Windows an absolute input came out appended
   to the working directory (`C:\work\app/D:\...\x.o`) and dsymutil could open none of them. The
@@ -27,8 +72,6 @@ Both packages, `Majorsilence.AppleTools` (the MSBuild SDK) and `Majorsilence.App
     `_stdio`, `_time`, `sys_time`, `unistd`) bind as `libswiftDarwin` for older deployment
     targets, as `_Builtin_float` already did: apps whose Swift code autolinks them launch on
     iOS 15 to 17.
-
-## 0.7.0
 
 - **Install and run:** `apple-tools device list | install | launch | run | log` drives the device
   tool that is installed (pymobiledevice3, libimobiledevice, or Xcode's devicectl on a Mac), and

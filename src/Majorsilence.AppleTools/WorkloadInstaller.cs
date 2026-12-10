@@ -18,28 +18,42 @@ namespace Majorsilence.AppleTools;
 public static class WorkloadInstaller
 {
     public const string Feed = "https://api.nuget.org/v3-flatcontainer";
-    const string IosManifest = "microsoft.net.sdk.ios";
+    const string IosManifest = "microsoft.net.sdk.ios", MauiManifest = "microsoft.net.sdk.maui";
 
-    /// <summary>The workloads <c>install-workload</c> can install; each has a manifest of the same version as iOS's.</summary>
-    public static readonly string[] Platforms = ["ios", "maccatalyst"];
+    /// <summary>
+    /// The workloads <c>install-workload</c> can install. iOS and Mac Catalyst have manifests of the
+    /// same version; "maui" adds .NET MAUI's workload for them (maui-ios, maui-maccatalyst) from the
+    /// newest MAUI manifest for the SDK band, which is versioned on its own. On Linux
+    /// <c>dotnet workload install maui-ios</c> refuses to run for the same reason as ios.
+    /// </summary>
+    public static readonly string[] Platforms = ["ios", "maccatalyst", "maui"];
 
     static string Manifest(string platform) => "microsoft.net.sdk." + platform;
 
-    /// <param name="platforms">Workloads to install: "ios" (the default) and/or "maccatalyst".</param>
+    /// <summary>The platforms to install with "maui" expanded: MAUI for iOS unless only Mac Catalyst is named.</summary>
+    public static IReadOnlyList<string> WithMauiTargets(IReadOnlyList<string> platforms) =>
+        platforms.Contains("maui") && !platforms.Contains("ios") && !platforms.Contains("maccatalyst") ? [.. platforms, "ios"] : platforms;
+
+    /// <param name="platforms">Workloads to install: "ios" (the default), "maccatalyst" and/or "maui".</param>
     public static async Task<int> RunAsync(string? requested, string dotnet, TextWriter log, IReadOnlyList<string>? platforms = null)
     {
         platforms = platforms is { Count: > 0 } ? platforms : ["ios"];
         foreach (var p in platforms)
             if (!Platforms.Contains(p))
                 throw new AppleToolException($"apple-tools: unknown platform '{p}' (supported: {string.Join(", ", Platforms)}).");
+        platforms = WithMauiTargets(platforms);
         var sdk = DotnetInstall.Find(dotnet)
             ?? throw new AppleToolException($"apple-tools: could not run '{dotnet} --list-sdks'. Install the .NET SDK, or pass --dotnet <path to dotnet>.");
         string band = FeatureBand(sdk.Version);
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
 
         if (requested is null or "latest")
-            requested = await LatestAsync(http, band);
-        log.WriteLine($"{string.Join(" + ", platforms)} workload {requested} (.NET SDK {sdk.Version}, band {band}, at {sdk.Root})");
+            requested = await LatestAsync(http, band, IosManifest, "iOS");
+        // Manifest versions: iOS and Mac Catalyst at the requested one, MAUI at its newest.
+        var pins = platforms.Where(p => p != "maui").ToDictionary(Manifest, _ => requested, StringComparer.OrdinalIgnoreCase);
+        if (platforms.Contains("maui"))
+            pins[MauiManifest] = await LatestAsync(http, band, MauiManifest, ".NET MAUI");
+        log.WriteLine($"{string.Join(" + ", platforms)} workload {requested}{(pins.TryGetValue(MauiManifest, out var maui) ? $", .NET MAUI {maui}" : "")} (.NET SDK {sdk.Version}, band {band}, at {sdk.Root})");
         if (!IsWritable(sdk.Root))
             throw new AppleToolException($"apple-tools: the .NET install at '{sdk.Root}' is not writable. Run this with the rights to write there, or install .NET where you can (https://dot.net/v1/dotnet-install.sh, `--install-dir`) and pass its dotnet with --dotnet.");
 
@@ -49,7 +63,7 @@ public static class WorkloadInstaller
         string rollback = Path.Combine(Path.GetTempPath(), $"apple-tools-rollback-{Guid.NewGuid():N}.json");
         try
         {
-            File.WriteAllText(rollback, "{ " + string.Join(", ", platforms.Select(p => $"\"{Manifest(p)}\": \"{requested}/{band}\"")) + " }");
+            File.WriteAllText(rollback, "{ " + string.Join(", ", pins.Select(p => $"\"{p.Key}\": \"{p.Value}/{band}\"")) + " }");
             RunDotnet(dotnet, ["workload", "update", "--from-rollback-file", rollback]);
         }
         finally
@@ -57,11 +71,11 @@ public static class WorkloadInstaller
             File.Delete(rollback);
         }
         string manifests = Path.Combine(sdk.Root, "sdk-manifests", band);
-        foreach (var p in platforms)
-            if (!File.Exists(Path.Combine(manifests, Manifest(p), requested, "WorkloadManifest.json")))
-                throw new AppleToolException($"apple-tools: the {p} workload manifest {requested} was not installed under '{manifests}'.");
+        foreach (var (manifest, version) in pins)
+            if (!File.Exists(Path.Combine(manifests, manifest, version, "WorkloadManifest.json")))
+                throw new AppleToolException($"apple-tools: the workload manifest {manifest} {version} was not installed under '{manifests}'.");
 
-        foreach (var (id, version) in ResolvePacks(manifests, requested, HostRid(), platforms))
+        foreach (var (id, version) in ResolvePacks(manifests, requested, HostRid(), platforms, pins.GetValueOrDefault(MauiManifest)))
         {
             string dest = Path.Combine(sdk.Root, "packs", id, version);
             if (Directory.Exists(dest))
@@ -102,12 +116,17 @@ public static class WorkloadInstaller
     /// their newest installed version. Packs of a workload limited to other platforms than
     /// <paramref name="rid"/> are left out (on Linux: Mono's iOS AOT compilers and runtime packs);
     /// templates too. Aliased packs resolve to the host's package. <paramref name="platforms"/>
-    /// names the workloads (default: ios); their manifests are all pinned to <paramref name="iosVersion"/>.
+    /// names the workloads (default: ios); their manifests are all pinned to <paramref name="iosVersion"/>,
+    /// except "maui"'s, at <paramref name="mauiVersion"/> (its newest installed one when null), whose
+    /// workloads for the other platforms named (maui-ios, maui-maccatalyst) are installed. Library
+    /// packs (MAUI's NuGet packages, which restore gets from the feed) are left out.
     /// </summary>
-    public static List<(string Id, string Version)> ResolvePacks(string manifestsDir, string iosVersion, string rid, IReadOnlyList<string>? platforms = null)
+    public static List<(string Id, string Version)> ResolvePacks(string manifestsDir, string iosVersion, string rid, IReadOnlyList<string>? platforms = null, string? mauiVersion = null)
     {
-        platforms = platforms is { Count: > 0 } ? platforms : ["ios"];
-        var pinned = platforms.Select(Manifest).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        platforms = platforms is { Count: > 0 } ? WithMauiTargets(platforms) : ["ios"];
+        var pinned = platforms.Where(p => p != "maui").Select(Manifest).ToDictionary(m => m, _ => iosVersion, StringComparer.OrdinalIgnoreCase);
+        if (platforms.Contains("maui") && mauiVersion is not null)
+            pinned[MauiManifest] = mauiVersion;
         var workloads = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         var packs = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
         var options = new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip };
@@ -118,8 +137,8 @@ public static class WorkloadInstaller
                 .Select(Path.GetFileName).OfType<string>().ToList();
             if (versions.Count == 0)
                 continue;
-            string version = pinned.Contains(Path.GetFileName(manifest))
-                ? iosVersion
+            string version = pinned.TryGetValue(Path.GetFileName(manifest), out var pin)
+                ? pin
                 : versions.OrderBy(v => v, VersionOrder.Instance).Last();
             string path = Path.Combine(manifest, version, "WorkloadManifest.json");
             if (!File.Exists(path))
@@ -132,7 +151,11 @@ public static class WorkloadInstaller
                 if (p is JsonObject o)
                     packs[name] = o;
         }
-        foreach (var p in platforms)
+        // "maui" names MAUI's workload for each other platform.
+        var roots = platforms.Where(p => p != "maui").ToList();
+        if (platforms.Contains("maui"))
+            roots.AddRange(roots.ToList().Select(p => "maui-" + p));
+        foreach (var p in roots)
             if (!workloads.ContainsKey(p))
                 throw new AppleToolException($"apple-tools: no '{p}' workload in the manifests under '{manifestsDir}'.");
 
@@ -151,13 +174,13 @@ public static class WorkloadInstaller
                 if (e?.GetValue<string>() is string extended)
                     Visit(extended);
         }
-        foreach (var p in platforms)
+        foreach (var p in roots)
             Visit(p);
 
         var result = new List<(string, string)>();
         foreach (var (pack, info) in wanted)
         {
-            if (info["kind"]?.GetValue<string>() == "template")
+            if (info["kind"]?.GetValue<string>() is "template" or "library")
                 continue;
             string? id = pack;
             if (info["alias-to"] is JsonObject alias)
@@ -181,12 +204,12 @@ public static class WorkloadInstaller
         return $"{os}-{arch}";
     }
 
-    static async Task<string> LatestAsync(HttpClient http, string band)
+    static async Task<string> LatestAsync(HttpClient http, string band, string manifest, string what)
     {
-        byte[] index = await GetAsync(http, $"{Feed}/{IosManifest}.manifest-{band}/index.json");
+        byte[] index = await GetAsync(http, $"{Feed}/{manifest}.manifest-{band}/index.json");
         var versions = JsonNode.Parse(index)?["versions"]?.AsArray().Select(v => v?.GetValue<string>()).OfType<string>().Where(v => !v.Contains('-')).ToList();
         return versions is { Count: > 0 } ? versions.OrderBy(v => v, VersionOrder.Instance).Last()
-            : throw new AppleToolException($"apple-tools: nuget.org lists no iOS workload manifest for .NET band {band}.");
+            : throw new AppleToolException($"apple-tools: nuget.org lists no {what} workload manifest for .NET band {band}.");
     }
 
     static async Task<byte[]> GetAsync(HttpClient http, string url)

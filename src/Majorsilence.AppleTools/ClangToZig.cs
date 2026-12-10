@@ -18,6 +18,8 @@ public sealed record ZigInvocation(string Driver, IReadOnlyList<string> Args, IR
 
     /// <summary>Objective-C classes are left for dyld's flat lookup (see <see cref="StubLink"/>).</summary>
     public bool FlatObjCClasses { get; init; }
+    /// <summary>The class symbols the per-link stubs left for dyld's flat lookup (the SDK's own).</summary>
+    public IReadOnlySet<string>? SdkObjCClasses { get; init; }
 }
 
 /// <summary>A <c>-sectcreate &lt;segment&gt; &lt;section&gt; &lt;file&gt;</c> request.</summary>
@@ -99,6 +101,12 @@ public static class ClangToZig
                     continue;
                 case "-rpath":
                     rest.Add("-Wl,-rpath," + Next(args, ref i, a));
+                    continue;
+                // The workload force-loads a binding's static library (Telerik's libTelerikUI.a) as
+                // clang takes it; zig cc drops "-force_load <path>" as an unused compiler argument,
+                // so the library would not be linked at all.
+                case "-force_load":
+                    rest.Add("-Wl,-force_load," + Next(args, ref i, a));
                     continue;
                 case "-lc++":
                 case "-lstdc++":
@@ -283,6 +291,11 @@ public static class ClangToZig
     /// Whether a failed zig link's output shows nothing but undefined Objective-C class symbols
     /// (and the notes that go with them) - the case a stub link resolves by flat lookup.
     /// </summary>
+    /// <summary>The Objective-C class (and metaclass) symbols zig reports undefined, in order, once each.</summary>
+    public static List<string> UndefinedObjCClasses(string zigOutput) =>
+        System.Text.RegularExpressions.Regex.Matches(zigOutput, @"^error: undefined symbol: (_OBJC_(?:META)?CLASS_\$_\S+)\s*$", System.Text.RegularExpressions.RegexOptions.Multiline)
+            .Select(m => m.Groups[1].Value).Distinct(StringComparer.Ordinal).ToList();
+
     public static bool OnlyObjCClassesUndefined(string zigOutput)
     {
         bool any = false;

@@ -1,0 +1,27 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <!-- Imported through BeforeMicrosoftNETSdkTargets (Sdk/Sdk.props): after the project body, so the
+       TargetFramework is known, and before the .NET SDK imports the iOS or Mac Catalyst workload,
+       whose props choose between Mono and Native AOT. The package's own build/ targets come later,
+       through NuGet, when that choice has been made.
+
+       Without a Mac only Native AOT builds (the Mono AOT compiler exists only for macOS), so an
+       app or app extension built with these tools uses it unless the project says otherwise. It is
+       set here, in the project, rather than with -p:PublishAot=true on the command line: a global
+       property also reaches every project the app references, and a net10.0 library then fails
+       with NETSDK1203 (no Native AOT for the iOS runtime identifier). _IsPublishing makes the
+       workload use Native AOT for `dotnet build` too (`dotnet publish` sets it itself), so a
+       simulator build is a plain `dotnet build -r iossimulator-arm64`. -->
+
+  <PropertyGroup Condition="'$(TargetFramework)' != ''">
+    <_AppleToolsEarlyPlatform>$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)'))</_AppleToolsEarlyPlatform>
+    <_AppleToolsEarlyActive Condition="('$(_AppleToolsEarlyPlatform)' == 'ios' or '$(_AppleToolsEarlyPlatform)' == 'maccatalyst') and (!$([MSBuild]::IsOSPlatform('OSX')) or '$(AppleToolsForce)' == 'true')">true</_AppleToolsEarlyActive>
+    <_AppleToolsEarlyApp Condition="'$(OutputType)' == 'Exe' or '$(IsAppExtension)' == 'true'">true</_AppleToolsEarlyApp>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(_AppleToolsEarlyActive)' == 'true' and '$(_AppleToolsEarlyApp)' == 'true' and '$(AppleToolsDefaultNativeAot)' != 'false'">
+    <PublishAot Condition="'$(PublishAot)' == ''">true</PublishAot>
+    <_IsPublishing Condition="'$(_IsPublishing)' == '' and '$(PublishAot)' == 'true'">true</_IsPublishing>
+  </PropertyGroup>
+
+</Project>

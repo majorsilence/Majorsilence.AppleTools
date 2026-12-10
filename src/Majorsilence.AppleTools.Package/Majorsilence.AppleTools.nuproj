@@ -33,7 +33,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="build/Majorsilence.AppleTools.props;build/Majorsilence.AppleTools.targets;build/Majorsilence.AppleTools.Windows.targets;build/Majorsilence.AppleTools.Run.targets;build/AppleToolsZig.targets;build/AppleToolsZigVersion.props" Pack="true" PackagePath="build" />
+    <None Include="build/Majorsilence.AppleTools.props;build/Majorsilence.AppleTools.targets;build/Majorsilence.AppleTools.Windows.targets;build/Majorsilence.AppleTools.Run.targets;build/Majorsilence.AppleTools.Defaults.targets;build/AppleToolsZig.targets;build/AppleToolsZigVersion.props" Pack="true" PackagePath="build" />
     <None Include="Sdk/Sdk.targets" Pack="true" PackagePath="Sdk" />
     <!-- Compiled with zig on first use by the consumer's targets. -->
     <None Include="../launcher/*.c" Pack="true" PackagePath="tools/launcher" />

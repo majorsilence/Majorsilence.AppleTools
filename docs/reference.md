@@ -21,7 +21,6 @@ New to this? Start with [getting started](getting-started.md); this page is the 
   <Sdk Name="Majorsilence.AppleTools" Version="..." />
   <PropertyGroup>
     <TargetFramework>net10.0-ios</TargetFramework>
-    <PublishAot>true</PublishAot>
   </PropertyGroup>
 </Project>
 ```
@@ -31,7 +30,7 @@ of the way unless `AppleToolsForce=true` (useful to test the off-Mac path).
 
 ```sh
 # Simulator
-dotnet build -c Release -r iossimulator-arm64 -p:PublishAot=true -p:_IsPublishing=true
+dotnet build -c Release -r iossimulator-arm64
 
 # Device (signed; see below)
 dotnet publish -c Release -r ios-arm64 \
@@ -41,8 +40,11 @@ dotnet publish -c Release -r ios-arm64 \
 ```
 
 Native AOT is required: the Mono runtime's iOS AOT compiler only exists for
-macOS hosts. Simulator RIDs can't be `dotnet publish`ed, hence the
-`build -p:_IsPublishing=true` form.
+macOS hosts. When the SDK is active it turns Native AOT on for the app (and app extension)
+projects, `dotnet build` included, unless the project sets `PublishAot` itself; set
+`AppleToolsDefaultNativeAot=false` to stop that. It is set in the app's project only: passing
+`-p:PublishAot=true` on the command line also reaches the app's plain `net10.0` libraries, which
+fail with NETSDK1203 when a RuntimeIdentifier is given.
 
 ### Installing the iOS workload
 
@@ -56,6 +58,7 @@ dotnet tool install -g Majorsilence.AppleTools.Cli
 apple-tools install-workload            # the newest iOS workload
 apple-tools install-workload 26.5.10318 # or a given version
 apple-tools install-workload --platforms ios,maccatalyst  # Mac Catalyst too
+apple-tools install-workload --platforms ios,maui         # .NET MAUI for iOS
 ```
 
 It pins the iOS workload manifest and unpacks its SDK, reference and runtime packs
@@ -102,7 +105,9 @@ the `.app` to a Mac with a simulator, or install the `.ipa` on a device.
 
 ## Signing device builds
 
-Simulator builds are signed ad hoc and need nothing. A device build needs what
+Simulator builds are signed ad hoc and need nothing, entitlements or not (as Xcode's "Sign to
+Run Locally": a project's `CodesignKey`, such as `iPhone Developer`, is not looked for in a
+Keychain for the simulator). A device build needs what
 Xcode would otherwise find in your Keychain and `~/Library`:
 
 | Property | What it is |
@@ -200,7 +205,7 @@ build on a Mac, in the iOS simulator; see [getting started](getting-started.md#6
   code references them, and the SDK frameworks and Swift libraries those members name
   (`LC_LINKER_OPTION`) are added when the stubs have them. The stubs only list the symbols of the
   libraries they were generated from (the .NET and iOS runtime packs, MAUI 10.0.130, Firebase
-  Analytics 12.5.0.4): a library that imports other SDK symbols fails to link with
+  Analytics 12.5.0.4, Google App Measurement 12.5.0, Google Maps 9.2.0): a library that imports other SDK symbols fails to link with
   `undefined symbol`; open an issue naming the package and version.
 - **Swift back-deployment:** Swift code in an app (from a binding's xcframework,
   say) links against the iOS Swift runtime, but Swift's back-deployment
@@ -219,7 +224,7 @@ workload (on Linux: `apple-tools install-workload --platforms maccatalyst`; else
 workload install maccatalyst` also works), then:
 
 ```sh
-dotnet build -c Release -r maccatalyst-arm64 -p:_IsPublishing=true
+dotnet build -c Release -r maccatalyst-arm64
 ```
 
 (On a Mac add `-p:AppleToolsForce=true` to use the tools instead of Xcode, and
@@ -272,8 +277,7 @@ build on a Mac's simulator. Builds with the newest iOS workload available are
 early warnings that don't fail the run.
 
 Locally: build the tools (`dotnet build Majorsilence.AppleTools.slnx -c Release`), build the app
-for the simulator (`dotnet build test/ios/IBTest -c Release -r iossimulator-arm64
--p:_IsPublishing=true`, adding `-p:AppleToolsForce=true` on a Mac), and run
+for the simulator (`dotnet build test/ios/IBTest -c Release -r iossimulator-arm64`, adding `-p:AppleToolsForce=true` on a Mac), and run
 `test/ios/run-sim.py <simulator UDID> <IBTest.app>`.
 
 These builds are for local development only; see the README.
