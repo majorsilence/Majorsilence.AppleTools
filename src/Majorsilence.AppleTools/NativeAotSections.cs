@@ -44,15 +44,7 @@ public static class NativeAotSections
     /// </summary>
     public static string? LinkableCopy(string path)
     {
-        byte[] data;
-        try
-        {
-            data = File.ReadAllBytes(path);
-        }
-        catch (IOException)
-        {
-            return null;
-        }
+        byte[] data = File.ReadAllBytes(path);
         if (data.Length < 32 || BinaryPrimitives.ReadUInt32LittleEndian(data) != 0xfeedfacf || BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(12)) != 1)
             return null;
         bool changed = false;
@@ -260,9 +252,12 @@ public static class NativeAotSections
         }
         else if (cpu == CpuX86_64)
         {
-            // X86_64_RELOC_SIGNED (leaq), X86_64_RELOC_GOT_LOAD (movq @GOTPCREL): the 32-bit displacement
-            // at the address, after the ModRM byte of an opcode two bytes before it.
-            if (type is not (1 or 3) || at < 2 || data[at - 2] is not (0x8b or 0x8d))
+            // X86_64_RELOC_SIGNED (lea), X86_64_RELOC_GOT_LOAD (movq @GOTPCREL) and X86_64_RELOC_GOT on a
+            // mov (movl @GOTPCREL, the low 32 bits of the address, which the bootstrapper subtracts for
+            // a section's length): the 32-bit displacement at the address, after the ModRM byte of an
+            // opcode two bytes before it. mov from the GOT slot becomes lea of the address, the same
+            // length, keeping any REX prefix (and with it the operand size).
+            if (type is not (1 or 3 or 4) || at < 2 || data[at - 2] is not (0x8b or 0x8d) || (type == 4 && data[at - 2] != 0x8b))
                 throw new AppleToolException($"apple-tools: unexpected instruction or relocation type {type} at {what}.");
             data[at - 2] = 0x8d;
             BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(at), checked((int)((long)target - (long)(address + 4))));

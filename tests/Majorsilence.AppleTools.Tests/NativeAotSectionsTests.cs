@@ -223,21 +223,27 @@ public class NativeAotSectionsTests
         var dir = Directory.CreateTempSubdirectory("native-aot-sections-");
         try
         {
-            // movq start@GOTPCREL(%rip), %rsi at 0x1000: 48 8b 35 <disp32>
+            // movq start@GOTPCREL(%rip), %rsi at 0x1000: 48 8b 35 <disp32> (X86_64_RELOC_GOT_LOAD), and
+            // movl end@GOTPCREL(%rip), %r8d at 0x1010: 44 8b 05 <disp32> (X86_64_RELOC_GOT), the 32-bit
+            // length the iossimulator-x64 bootstrapper computes.
             var text = new byte[0x100];
             text[0] = 0x48; text[1] = 0x8b; text[2] = 0x35;
+            text[0x10] = 0x44; text[0x11] = 0x8b; text[0x12] = 0x05;
             string exe = Path.Combine(dir.FullName, "App"), ilc = Path.Combine(dir.FullName, "App.o"), boot = Path.Combine(dir.FullName, "boot.o");
             File.WriteAllBytes(exe, MachO(2, CpuX86_64,
                 [new("__TEXT", "__text", 0x1000, 0x100, 0x80000400, text), new("__TEXT", "__managedcode", 0x1100, 0, 0x80000400)],
-                [new("_boot", 0x0e, 1, 0x1000), new("_M", 0x0e, 1, 0x1040), new("section$start$__TEXT$__managedcode", 0x0e, 2, 0x1100)]));
+                [new("_boot", 0x0e, 1, 0x1000), new("_M", 0x0e, 1, 0x1040), new("section$start$__TEXT$__managedcode", 0x0e, 2, 0x1100), new("section$end$__TEXT$__managedcode", 0x0e, 2, 0x1100)]));
             File.WriteAllBytes(ilc, MachO(1, CpuX86_64, [new("__TEXT", "__managedcode", 0, 0x20, 0x80000400, new byte[0x20])], [new("_M", 0x1e, 1, 0)]));
             File.WriteAllBytes(boot, MachO(1, CpuX86_64,
-                [new("__TEXT", "__text", 0, 0x10, 0x80000400, new byte[0x10], [(3, 1, 3, true, 2)])],
-                [new("_boot", 0x0e, 1, 0), new("section$start$__TEXT$__managedcode", 0x01, 0, 0)]));
+                [new("__TEXT", "__text", 0, 0x20, 0x80000400, new byte[0x20], [(3, 1, 3, true, 2), (0x13, 2, 4, true, 2)])],
+                [new("_boot", 0x0e, 1, 0), new("section$start$__TEXT$__managedcode", 0x01, 0, 0), new("section$end$__TEXT$__managedcode", 0x01, 0, 0)]));
             NativeAotSections.Fix(exe, [ilc, boot]);
             byte[] d = File.ReadAllBytes(exe);
             await Assert.That(d[0x1001]).IsEqualTo((byte)0x8d);
             await Assert.That(BinaryPrimitives.ReadInt32LittleEndian(d.AsSpan(0x1003))).IsEqualTo(0x1040 - 0x1007);
+            await Assert.That(d[0x1010]).IsEqualTo((byte)0x44);
+            await Assert.That(d[0x1011]).IsEqualTo((byte)0x8d);
+            await Assert.That(BinaryPrimitives.ReadInt32LittleEndian(d.AsSpan(0x1013))).IsEqualTo(0x1060 - 0x1017);
         }
         finally
         {
