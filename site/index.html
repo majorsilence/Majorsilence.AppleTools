@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Majorsilence.AppleTools: build .NET iOS apps without Xcode</title>
+  <meta name="description" content="Open-source C# stand-ins for the Xcode command-line tools, so .NET iOS and Mac Catalyst apps build on Linux, Windows and macOS without Xcode or the Apple SDK.">
+  <meta property="og:title" content="Majorsilence.AppleTools">
+  <meta property="og:description" content="Build .NET iOS and Mac Catalyst apps on Linux, Windows and macOS without Xcode.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="./"><img src="assets/logo.svg" alt=""><span>Majorsilence<span class="light">.AppleTools</span></span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="docs/getting-started.html">Get started</a>
+      <a href="docs/reference.html">Reference</a>
+      <a href="changelog.html" class="hide-sm">Changelog</a>
+      <a href="https://github.com/majorsilence/Majorsilence.AppleTools" class="hide-sm">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <span class="eyebrow">Open source · .NET 10 · Native AOT</span>
+      <h1>Build .NET iOS apps on <em>Linux, Windows</em> or macOS. No Xcode.</h1>
+      <p class="lede">
+        Open-source C# stand-ins for the Xcode command-line tools that the <code>net*-ios</code>
+        and <code>net*-maccatalyst</code> workloads call. Build for the simulator, sign for your
+        own iPhone and iPad, and run them, with no Mac and no Apple SDK.
+      </p>
+      <div class="actions">
+        <a class="btn btn-primary" href="docs/getting-started.html">Get started
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>
+        </a>
+        <a class="btn btn-ghost" href="https://github.com/majorsilence/Majorsilence.AppleTools">
+          <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          View on GitHub
+        </a>
+      </div>
+    </div>
+
+    <div class="terminal" aria-label="Example terminal session">
+      <div class="bar"><i></i><i></i><i></i><span>~/MyApp — bash</span></div>
+<pre><span class="p">$ </span>dotnet tool install -g Majorsilence.AppleTools.Cli
+<span class="p">$ </span>apple-tools doctor
+<span class="info">[info]</span> host: Ubuntu 24.04 LTS (linux-x64)
+<span class="ok">[ ok ]</span> .NET: SDK 10.0.404
+<span class="ok">[ ok ]</span> iOS workload: iOS SDK 27.0.10722
+Ready.
+<span class="p">$ </span>dotnet run -c Release -r ios-arm64 \
+    -p:AppleToolsSignP12File=dev.p12 ...
+<span class="c">  Linking MyApp (Native AOT, zig)</span>
+<span class="c">  Signing MyApp.app</span>
+<span class="hl">  Installed on iPhone; launching…</span></pre>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Three steps from a fresh machine to an app on your phone</h2>
+      <p>The stock .NET iOS workload does all of the build logic. AppleTools swaps in the Xcode
+        tools it launches, and zig does the compiling and linking.</p>
+    </div>
+
+    <div class="steps">
+      <div class="step">
+        <div>
+        <h3>Install the tool</h3>
+        <p>Get the <code>apple-tools</code> command, install the iOS workload (Linux included) and
+          check the machine.</p>
+        </div>
+<pre class="copyable"><code>dotnet tool install -g Majorsilence.AppleTools.Cli
+apple-tools install-workload
+apple-tools doctor</code></pre>
+      </div>
+      <div class="step">
+        <div>
+        <h3>Add the SDK</h3>
+        <p>Reference the MSBuild SDK in the app's project. Native AOT is turned on for you.</p>
+        </div>
+<pre class="copyable"><code>&lt;Project Sdk="Microsoft.NET.Sdk"&gt;
+  &lt;Sdk Name="Majorsilence.AppleTools" Version="0.7.0" /&gt;
+  &lt;PropertyGroup&gt;
+    &lt;TargetFramework&gt;net10.0-ios&lt;/TargetFramework&gt;
+  &lt;/PropertyGroup&gt;
+&lt;/Project&gt;</code></pre>
+      </div>
+      <div class="step">
+        <div>
+        <h3>Build as usual</h3>
+        <p>Build for the simulator, or sign, install and start the app on a connected device.</p>
+        </div>
+<pre class="copyable"><code># simulator
+dotnet build -c Release -r iossimulator-arm64
+
+# device: build, install and run
+dotnet run -c Release -r ios-arm64 \
+  -p:AppleToolsSignP12File=dev.p12 \
+  -p:AppleToolsSignP12PasswordFile=dev.p12.password \
+  -p:AppleToolsProvisioningProfile=dev.mobileprovision</code></pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="alt" id="features">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>What you get</h2>
+      <p>No Apple SDK file is used: native code compiles against declarations generated from the
+        binding assemblies and links against stubs generated from the .NET packs.</p>
+    </div>
+
+    <div class="features">
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3"/></svg></div>
+        <h3>Any host</h3>
+        <p>Linux, Windows and macOS. On Linux, <code>apple-tools install-workload</code> installs
+          the iOS workload that <code>dotnet workload install</code> refuses there.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg></div>
+        <h3>Native AOT, linked by zig</h3>
+        <p>Apps are compiled with Native AOT and linked with <code>zig cc</code>, with the
+          clang command lines the workload writes translated for you.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg></div>
+        <h3>Signing without a Keychain</h3>
+        <p>Certificate and ad hoc signing from a <code>.p12</code> and a provisioning profile.
+          Ad hoc signatures are byte-identical to Apple's <code>codesign</code>.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 11-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 110-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 114 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 110 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg></div>
+        <h3>Developer portal setup in one command</h3>
+        <p><code>apple-tools provision</code> uses an App Store Connect API key to make the
+          certificate, app ID, device registration and profile a device build needs.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></div>
+        <h3>Storyboards and asset catalogs</h3>
+        <p><code>ibtool</code> compiles storyboards and xibs to nibs; <code>actool</code>
+          compiles asset catalogs to <code>Assets.car</code>, with app icons.</p>
+      </div>
+      <div class="feature">
+        <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></div>
+        <h3>MAUI, Mac Catalyst and devices</h3>
+        <p>.NET MAUI and Mac Catalyst apps build too, and <code>dotnet run</code> installs and
+          starts the app on a connected iPhone or iPad.</p>
+      </div>
+    </div>
+
+    <div class="callout">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+      <p><strong>For local development only.</strong> These builds run in the simulator and on
+        your own devices. App Store and TestFlight builds still need a Mac with Xcode.
+        <a href="docs/getting-started.html#what-isnt-supported">What isn't supported</a></p>
+    </div>
+  </div>
+</section>
+
+<section id="tools">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>The tools</h2>
+      <p>One multi-tool, written in C#. The SDK's MSBuild targets put wrappers named after each
+        Xcode tool first on <code>PATH</code> for the build.</p>
+    </div>
+
+    <h3 class="sub-head">Setting up a machine: <code>apple-tools &lt;command&gt;</code></h3>
+    <div class="tools">
+      <div class="tool"><code>doctor</code><p>Checks .NET, the workloads, zig and, optionally, your signing files.</p></div>
+      <div class="tool"><code>install-workload</code><p>Installs the iOS, Mac Catalyst and MAUI workload packs on any host.</p></div>
+      <div class="tool"><code>signing-request</code><p>Makes a private key and certificate signing request for the portal.</p></div>
+      <div class="tool"><code>signing-import</code><p>Combines the portal's certificate and the key into a <code>.p12</code>.</p></div>
+      <div class="tool"><code>provision</code><p>Sets up development signing through the App Store Connect API.</p></div>
+      <div class="tool"><code>profile-dump</code><p>Shows what a provisioning profile covers and checks a certificate against it.</p></div>
+      <div class="tool"><code>device</code><p>Lists devices; installs, starts and logs apps.</p></div>
+    </div>
+
+    <h3 class="sub-head">Xcode stand-ins the build runs</h3>
+    <div class="tools">
+      <div class="tool"><code>xcrun</code><p>Dispatches to the tools below.</p></div>
+      <div class="tool"><code>clang / clang++</code><p>Translates the workload's command lines and runs <code>zig cc</code>.</p></div>
+      <div class="tool"><code>codesign</code><p>Ad hoc and certificate signing, nested bundles and universal binaries.</p></div>
+      <div class="tool"><code>ibtool</code><p>Compiles storyboards and xibs to nibs.</p></div>
+      <div class="tool"><code>actool</code><p>Compiles asset catalogs to <code>Assets.car</code> (and <code>.icns</code>).</p></div>
+      <div class="tool"><code>install_name_tool</code><p>Rewrites Mach-O install names.</p></div>
+      <div class="tool"><code>lipo</code><p>Creates, inspects and thins universal binaries.</p></div>
+      <div class="tool"><code>dsymutil</code><p>Builds <code>.dSYM</code> bundles from the debug map and DWARF.</p></div>
+      <div class="tool"><code>strip</code><p>Strips the executable byte for byte as Apple's strip does.</p></div>
+      <div class="tool"><code>ditto</code><p>Merge copy with symlinks and <code>--arch</code> thinning.</p></div>
+      <div class="tool"><code>derq</code><p>Converts entitlements to DER.</p></div>
+      <div class="tool"><code>synthetic-xcode</code><p>Generates the minimal <code>Xcode.app</code> layout the workload checks for.</p></div>
+    </div>
+    <p style="margin-top:20px;color:var(--fg-muted);font-size:15px">The full list, with every
+      option and property, is in the <a href="docs/reference.html">reference</a>.</p>
+  </div>
+</section>
+
+<section class="alt" id="packages">
+  <div class="wrap">
+    <div class="section-head">
+      <h2>Packages</h2>
+      <p>Two packages on nuget.org, sharing a version number.</p>
+    </div>
+    <div class="packages">
+      <div class="package">
+        <h3>Majorsilence.AppleTools.Cli</h3>
+        <p class="kind">The <code>apple-tools</code> .NET tool, for setting up a machine and signing.</p>
+<pre class="copyable"><code>dotnet tool install -g Majorsilence.AppleTools.Cli</code></pre>
+        <a class="nuget" href="https://www.nuget.org/packages/Majorsilence.AppleTools.Cli">View on NuGet →</a>
+      </div>
+      <div class="package">
+        <h3>Majorsilence.AppleTools</h3>
+        <p class="kind">The MSBuild SDK an app's project references to build.</p>
+<pre class="copyable"><code>&lt;Sdk Name="Majorsilence.AppleTools" Version="0.7.0" /&gt;</code></pre>
+        <a class="nuget" href="https://www.nuget.org/packages/Majorsilence.AppleTools">View on NuGet →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="cta">
+  <div class="wrap">
+    <h2>Ready to build?</h2>
+    <p>The getting started guide takes a fresh Linux, Windows or macOS machine to an app running on
+      your iPhone.</p>
+    <div class="actions">
+      <a class="btn btn-primary" href="docs/getting-started.html">Read the guide</a>
+      <a class="btn btn-ghost" href="docs/reference.html">Reference</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div>Majorsilence.AppleTools · MIT, Apache 2.0 or BSD 3-Clause, your choice. Not affiliated with Apple.</div>
+    <nav aria-label="Footer">
+      <a href="docs/getting-started.html">Get started</a>
+      <a href="docs/reference.html">Reference</a>
+      <a href="changelog.html">Changelog</a>
+      <a href="https://github.com/majorsilence/Majorsilence.AppleTools/issues">Issues</a>
+      <a href="https://github.com/majorsilence/Majorsilence.AppleTools">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="assets/site.js"></script>
+</body>
+</html>

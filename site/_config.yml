@@ -1,0 +1,41 @@
+# GitHub Pages site for Majorsilence.AppleTools.
+#
+# .github/workflows/pages.yml builds this folder with Jekyll after copying in docs/*.md and
+# CHANGELOG.md (as changelog.md), so the docs are written once, in docs/, and read the same on
+# GitHub and on the site. The workflow also sets baseurl from the Pages configuration.
+
+title: Majorsilence.AppleTools
+description: >-
+  Build .NET iOS and Mac Catalyst apps on Linux, Windows and macOS without Xcode.
+repository: majorsilence/Majorsilence.AppleTools
+
+markdown: kramdown
+kramdown:
+  input: GFM
+  hard_wrap: false
+  syntax_highlighter: rouge
+
+plugins:
+  - jekyll-optional-front-matter
+  - jekyll-titles-from-headings
+  - jekyll-relative-links
+
+optional_front_matter:
+  remove_originals: true
+
+relative_links:
+  enabled: true
+  collections: false
+
+titles_from_headings:
+  enabled: true
+  strip_title: false
+
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+
+exclude:
+  - README.md
