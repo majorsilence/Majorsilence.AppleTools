@@ -6,6 +6,8 @@ macOS without Xcode or the Apple SDK.
 
 These builds are for local development only, not App Store or TestFlight distribution.
 
+Website and docs: <https://majorsilence.github.io/Majorsilence.AppleTools/>
+
 **Setting up a machine?** Start with [docs/getting-started.md](https://github.com/majorsilence/Majorsilence.AppleTools/blob/main/docs/getting-started.md):
 
 ```sh

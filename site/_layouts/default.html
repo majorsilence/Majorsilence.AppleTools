@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {%- assign page_title = page.title | default: site.title | strip_html %}
+  <title>{{ page_title }}{% unless page_title == site.title %} · {{ site.title }}{% endunless %}</title>
+  <meta name="description" content="{{ page.description | default: site.description | strip_html | normalize_whitespace | escape }}">
+  <link rel="icon" href="{{ '/assets/logo.svg' | relative_url }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ '/assets/site.css' | relative_url }}">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="{{ '/' | relative_url }}"><img src="{{ '/assets/logo.svg' | relative_url }}" alt=""><span>Majorsilence<span class="light">.AppleTools</span></span></a>
+    <nav class="nav" aria-label="Main">
+      <a href="{{ '/docs/getting-started.html' | relative_url }}"{% if page.url == '/docs/getting-started.html' %} aria-current="page"{% endif %}>Get started</a>
+      <a href="{{ '/docs/reference.html' | relative_url }}"{% if page.url == '/docs/reference.html' %} aria-current="page"{% endif %}>Reference</a>
+      <a href="{{ '/changelog.html' | relative_url }}" class="hide-sm"{% if page.url == '/changelog.html' %} aria-current="page"{% endif %}>Changelog</a>
+      <a href="https://github.com/{{ site.repository }}" class="hide-sm">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap doc-layout">
+  <aside class="doc-nav">
+    <div class="sticky">
+      <h4>Documentation</h4>
+      <ul class="pages">
+        <li><a href="{{ '/docs/getting-started.html' | relative_url }}"{% if page.url == '/docs/getting-started.html' %} aria-current="page"{% endif %}>Getting started</a></li>
+        <li><a href="{{ '/docs/reference.html' | relative_url }}"{% if page.url == '/docs/reference.html' %} aria-current="page"{% endif %}>Reference</a></li>
+        <li><a href="{{ '/changelog.html' | relative_url }}"{% if page.url == '/changelog.html' %} aria-current="page"{% endif %}>Changelog</a></li>
+      </ul>
+      <div class="toc-block">
+        <h4>On this page</h4>
+        <ul class="toc"></ul>
+      </div>
+    </div>
+  </aside>
+
+  <article class="prose">
+    {{ content }}
+    {%- if page.path == 'changelog.md' %}{% assign source_path = 'CHANGELOG.md' %}{% else %}{% assign source_path = page.path %}{% endif %}
+    <p class="edit-link"><a href="https://github.com/{{ site.repository }}/edit/main/{{ source_path }}">Edit this page on GitHub</a></p>
+  </article>
+</div>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <div>Majorsilence.AppleTools · MIT, Apache 2.0 or BSD 3-Clause, your choice. Not affiliated with Apple.</div>
+    <nav aria-label="Footer">
+      <a href="{{ '/docs/getting-started.html' | relative_url }}">Get started</a>
+      <a href="{{ '/docs/reference.html' | relative_url }}">Reference</a>
+      <a href="{{ '/changelog.html' | relative_url }}">Changelog</a>
+      <a href="https://github.com/{{ site.repository }}/issues">Issues</a>
+      <a href="https://github.com/{{ site.repository }}">GitHub</a>
+    </nav>
+  </div>
+</footer>
+
+<script src="{{ '/assets/site.js' | relative_url }}"></script>
+</body>
+</html>
