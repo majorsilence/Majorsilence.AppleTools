@@ -261,6 +261,20 @@ public class FirstRunTests
         await Assert.That(finding.Message).DoesNotContain("26.5.9004");
     }
 
+    // The .NET 11 iOS workload also installs a .NET 10 SDK pack (for net10.0-ios projects): the
+    // .NET 11 one is reported, and the .NET 10 ones aren't listed as its other versions.
+    [Test]
+    public async Task DoctorPrefersTheDotNet11IosPack()
+    {
+        string root = TempDir();
+        foreach (var (pack, version) in new[] { ("Microsoft.iOS.Sdk.net10.0_26.0", "26.0.11017"), ("Microsoft.iOS.Sdk.net10.0_27.0", "27.0.10722"), ("Microsoft.iOS.Sdk.net11.0_27.2", "27.2.11078") })
+            Directory.CreateDirectory(Path.Combine(root, "packs", pack, version, "tools"));
+        var finding = Doctor.CheckIosPacks(root, onMac: false).Single();
+        await Assert.That(finding.Status).IsEqualTo(Doctor.Status.Ok);
+        await Assert.That(finding.Message).Contains("27.2.11078 (Microsoft.iOS.Sdk.net11.0_27.2)");
+        await Assert.That(finding.Message).DoesNotContain("also installed");
+    }
+
     [Test]
     public async Task DoctorWarnsAboutOldIosPacksOffAMac()
     {
@@ -304,6 +318,45 @@ public class FirstRunTests
     public async Task FeatureBand(string sdk, string band)
     {
         await Assert.That(WorkloadInstaller.FeatureBand(sdk)).IsEqualTo(band);
+    }
+
+    // The shape of the .NET 11 band's iOS manifest (microsoft.net.sdk.ios 27.2.11078 for
+    // 11.0.100): the net11.0 packs, plus a net10.0 SDK pack for net10.0-ios projects.
+    [Test]
+    public async Task PacksOfTheDotNet11IosWorkload()
+    {
+        string manifests = TempDir();
+        string dir = Path.Combine(manifests, "microsoft.net.sdk.ios", "27.2.11078");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "WorkloadManifest.json"), """
+            {
+              "version": "27.2.11078",
+              "workloads": {
+                "ios": {
+                  "packs": [
+                    "Microsoft.iOS.Sdk.net11.0_27.2",
+                    "Microsoft.iOS.Sdk.net10.0_26.0",
+                    "Microsoft.iOS.Windows.Sdk.Aliased.net11.0_27.2",
+                    "Microsoft.iOS.Ref.net11.0_27.2",
+                    "Microsoft.iOS.Runtime.ios-arm64.net11.0_27.2",
+                  ],
+                },
+              },
+              "packs": {
+                "Microsoft.iOS.Sdk.net11.0_27.2": { "kind": "sdk", "version": "27.2.11078" },
+                "Microsoft.iOS.Sdk.net10.0_26.0": { "kind": "sdk", "version": "26.0.11017" },
+                "Microsoft.iOS.Windows.Sdk.Aliased.net11.0_27.2": { "kind": "sdk", "version": "27.2.11078",
+                  "alias-to": { "win-x64": "Microsoft.iOS.Windows.Sdk.net11.0_27.2" } },
+                "Microsoft.iOS.Ref.net11.0_27.2": { "kind": "framework", "version": "27.2.11078" },
+                "Microsoft.iOS.Runtime.ios-arm64.net11.0_27.2": { "kind": "framework", "version": "27.2.11078" },
+              },
+            }
+            """);
+        var linux = WorkloadInstaller.ResolvePacks(manifests, "27.2.11078", "linux-x64");
+        await Assert.That(linux).Contains(("Microsoft.iOS.Sdk.net11.0_27.2", "27.2.11078"));
+        await Assert.That(linux).Contains(("Microsoft.iOS.Runtime.ios-arm64.net11.0_27.2", "27.2.11078"));
+        await Assert.That(linux).Contains(("Microsoft.iOS.Sdk.net10.0_26.0", "26.0.11017"));
+        await Assert.That(WorkloadInstaller.ResolvePacks(manifests, "27.2.11078", "win-x64")).Contains(("Microsoft.iOS.Windows.Sdk.net11.0_27.2", "27.2.11078"));
     }
 
     [Test]

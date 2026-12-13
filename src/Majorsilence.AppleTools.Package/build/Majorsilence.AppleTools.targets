@@ -297,10 +297,16 @@
       <_AppleToolsOldWorkloadAssets Condition="!$([MSBuild]::IsOSPlatform('OSX')) and '$(_PackageVersion)' != '' and $([MSBuild]::VersionLessThan('$(_PackageVersion)', '26.5')) and ('@(ImageAsset)' != '' or '@(InterfaceDefinition)' != '')">true</_AppleToolsOldWorkloadAssets>
       <!-- A versioned TFM (net10.0-ios26.0) picks that SDK pack even from a newer workload. -->
       <_AppleToolsPinnedTfm Condition="$(TargetFramework.Contains('-ios$(TargetPlatformVersion)'))">true</_AppleToolsPinnedTfm>
+      <!-- A newer .NET SDK's workload carries an older .NET's apps at that .NET's first iOS SDK
+           only (the .NET 11 SDK builds net10.0-ios with iOS 26.0), whatever workload is installed. -->
+      <_AppleToolsOlderTfm Condition="'$(BundledNETCoreAppTargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThan('$(BundledNETCoreAppTargetFrameworkVersion)', '$(TargetFrameworkVersion)'))">true</_AppleToolsOlderTfm>
+      <_AppleToolsTfmVersion>$(TargetFrameworkVersion.TrimStart('v'))</_AppleToolsTfmVersion>
     </PropertyGroup>
     <Error Condition="'$(_AppleToolsOldWorkloadAssets)' == 'true' and '$(_AppleToolsPinnedTfm)' == 'true'"
            Text="apple-tools: TargetFramework '$(TargetFramework)' selects iOS SDK $(_PackageVersion), which compiles asset catalogs and storyboards through /usr/bin/xcrun, a Mac-only tool. Off a Mac, use TargetFramework '$(TargetFramework.Replace('-ios$(TargetPlatformVersion)', '-ios'))' (or iOS 26.5 or later); the iOS versions the app runs on are set by SupportedOSPlatformVersion, not by the TargetFramework." />
-    <Error Condition="'$(_AppleToolsOldWorkloadAssets)' == 'true' and '$(_AppleToolsPinnedTfm)' != 'true'"
+    <Error Condition="'$(_AppleToolsOldWorkloadAssets)' == 'true' and '$(_AppleToolsPinnedTfm)' != 'true' and '$(_AppleToolsOlderTfm)' == 'true'"
+           Text="apple-tools: the .NET $(BundledNETCoreAppTargetFrameworkVersion) SDK builds TargetFramework '$(TargetFramework)' with iOS SDK $(_PackageVersion), which compiles asset catalogs and storyboards through /usr/bin/xcrun, a Mac-only tool. Off a Mac, use TargetFramework '$(TargetFramework.Replace('net$(_AppleToolsTfmVersion)', 'net$(BundledNETCoreAppTargetFrameworkVersion)'))', or build with the .NET $(_AppleToolsTfmVersion) SDK (pin it in global.json)." />
+    <Error Condition="'$(_AppleToolsOldWorkloadAssets)' == 'true' and '$(_AppleToolsPinnedTfm)' != 'true' and '$(_AppleToolsOlderTfm)' != 'true'"
            Text="apple-tools: iOS workload $(_PackageVersion) compiles asset catalogs and storyboards through /usr/bin/xcrun, a Mac-only tool. Off a Mac, use iOS workload 26.5 or later: `dotnet workload update`, or `apple-tools install-workload` (on Linux). The iOS versions the app runs on are set by SupportedOSPlatformVersion, not by the workload version." />
     <Error Condition="!Exists('$(AppleToolsXcodeDir)/Contents/version.plist')"
            Text="apple-tools: no Xcode found at '$(AppleToolsXcodeDir)'. Set AppleToolsXcodeDir to an Xcode folder, or leave it unset to build without one." />

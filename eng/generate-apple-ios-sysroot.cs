@@ -26,16 +26,20 @@ static class Generator
     static readonly string RepoRoot = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(ScriptPath())))!;
     static readonly string CacheDir = Path.Combine(RepoRoot, "eng", ".cache", "apple-ios-sysroot-packs");
     // The workload versions the stubs serve, newest first (CI builds with each:
-    // .github/workflows/ios-validation.yml). Each brings its own runtime packs (whose native code
-    // imports different symbols) and platform assembly; the stubs carry the union. The SDK version
-    // zig records is the newest's. Microsoft.iOS and Microsoft.MacCatalyst ship with the same versions.
-    static readonly (string SdkVersion, string PackVersion)[] Workloads =
+    // .github/workflows/ios-validation.yml): the .NET version its packs are for (net11.0_27.2),
+    // the iOS SDK version and the pack version. Each brings its own runtime packs (whose native
+    // code imports different symbols) and platform assembly; the stubs carry the union. The SDK
+    // version zig records is the newest's. Microsoft.iOS and Microsoft.MacCatalyst ship with the
+    // same versions.
+    static readonly (string Net, string SdkVersion, string PackVersion)[] Workloads =
     [
-        ("27.0", "27.0.10722"),
-        ("26.5", "26.5.10318"),
-        ("26.0", "26.0.11017"),
+        ("11.0", "27.2", "27.2.11078"),
+        ("10.0", "27.0", "27.0.10722"),
+        ("10.0", "26.5", "26.5.10318"),
+        ("10.0", "26.0", "26.0.11017"),
     ];
-    const string NativeAotVersion = "10.0.13";
+    // The Native AOT runtime pack of each .NET version above, whose libraries every app links.
+    static readonly Dictionary<string, string> NativeAotVersions = new() { ["11.0"] = "11.0.1", ["10.0"] = "10.0.13" };
 
     // One sysroot per platform. Packs: {rid} and {sdk} are filled in; ThirdParty lists static
     // libraries apps commonly link: (package, version, archive, member of that archive). The
@@ -51,8 +55,13 @@ static class Generator
     [
         new(StubPlatform.Ios, Path.Combine(RepoRoot, "src", "sysroot"),
             ["ios-arm64", "iossimulator-arm64", "iossimulator-x64"],
-            "microsoft.ios.runtime.{rid}.net10.0_{sdk}", "microsoft.ios.runtime.ios.net10.0_{sdk}", "Microsoft.iOS.dll",
+            "microsoft.ios.runtime.{rid}.net{net}_{sdk}", "microsoft.ios.runtime.ios.net{net}_{sdk}", "Microsoft.iOS.dll",
             [
+                // MAUI's interop library, from the MAUI release for each .NET version.
+                ("microsoft.maui.core", "11.0.20", "lib/net11.0-ios27.0/Microsoft.Maui.resources.zip",
+                 "MauiPlatformInteropiOS.xcframework/ios-arm64/MauiPlatformInterop.framework/MauiPlatformInterop"),
+                ("microsoft.maui.core", "11.0.20", "lib/net11.0-ios27.0/Microsoft.Maui.resources.zip",
+                 "MauiPlatformInteropiOS.xcframework/ios-arm64_x86_64-simulator/MauiPlatformInterop.framework/MauiPlatformInterop"),
                 ("microsoft.maui.core", "10.0.130", "lib/net10.0-ios26.0/Microsoft.Maui.resources.zip",
                  "MauiPlatformInteropiOS.xcframework/ios-arm64/MauiPlatformInterop.framework/MauiPlatformInterop"),
                 ("microsoft.maui.core", "10.0.130", "lib/net10.0-ios26.0/Microsoft.Maui.resources.zip",
@@ -77,8 +86,10 @@ static class Generator
             ]),
         new(StubPlatform.MacCatalyst, Path.Combine(RepoRoot, "src", "sysroot-maccatalyst"),
             ["maccatalyst-arm64", "maccatalyst-x64"],
-            "microsoft.maccatalyst.runtime.{rid}.net10.0_{sdk}", "microsoft.maccatalyst.runtime.maccatalyst.net10.0_{sdk}", "Microsoft.MacCatalyst.dll",
+            "microsoft.maccatalyst.runtime.{rid}.net{net}_{sdk}", "microsoft.maccatalyst.runtime.maccatalyst.net{net}_{sdk}", "Microsoft.MacCatalyst.dll",
             [
+                ("microsoft.maui.core", "11.0.20", "lib/net11.0-maccatalyst27.0/Microsoft.Maui.resources.zip",
+                 "MauiPlatformInteropMacCatalyst.xcframework/ios-arm64_x86_64-maccatalyst/MauiPlatformInterop.framework/Versions/A/MauiPlatformInterop"),
                 ("microsoft.maui.core", "10.0.130", "lib/net10.0-maccatalyst26.0/Microsoft.Maui.resources.zip",
                  "MauiPlatformInteropMacCatalyst.xcframework/ios-arm64_x86_64-maccatalyst/MauiPlatformInterop.framework/Versions/A/MauiPlatformInterop"),
                 ("adame.firebase.ios.analytics", "12.5.0.4", "lib/net10.0-maccatalyst26.0/Firebase.Analytics.resources.zip",
@@ -106,8 +117,8 @@ static class Generator
         var native = new List<string>();
         foreach (var rid in platform.Rids)
         {
-            var packs = Workloads.Select(w => (platform.RuntimePack.Replace("{rid}", rid).Replace("{sdk}", w.SdkVersion), w.PackVersion))
-                .Prepend(($"microsoft.netcore.app.runtime.nativeaot.{rid}", NativeAotVersion));
+            var packs = Workloads.Select(w => (platform.RuntimePack.Replace("{rid}", rid).Replace("{net}", w.Net).Replace("{sdk}", w.SdkVersion), w.PackVersion))
+                .Concat(Workloads.Select(w => w.Net).Distinct().Select(net => ($"microsoft.netcore.app.runtime.nativeaot.{rid}", NativeAotVersions[net])));
             foreach (var (id, version) in packs)
             {
                 string dir = await FetchAsync(id, version, e => Regex.IsMatch(e, @"/native/[^/]+\.(a|o)$"));
@@ -123,9 +134,9 @@ static class Generator
             .Where(m => m.Success).Select(m => m.Groups[1].Value).ToHashSet(StringComparer.Ordinal);
 
         var platformAssemblies = new List<string>();
-        foreach (var (sdk, version) in Workloads)
+        foreach (var (net, sdk, version) in Workloads)
         {
-            string platformDir = await FetchAsync(platform.PlatformPack.Replace("{sdk}", sdk), version, e => e.EndsWith("/" + platform.PlatformAssembly, StringComparison.Ordinal));
+            string platformDir = await FetchAsync(platform.PlatformPack.Replace("{net}", net).Replace("{sdk}", sdk), version, e => e.EndsWith("/" + platform.PlatformAssembly, StringComparison.Ordinal));
             platformAssemblies.Add(Directory.EnumerateFiles(platformDir, platform.PlatformAssembly, SearchOption.AllDirectories).First());
         }
 

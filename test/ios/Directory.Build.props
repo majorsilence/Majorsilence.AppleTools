@@ -3,6 +3,8 @@
        does, so the Native AOT default (build/Majorsilence.AppleTools.Defaults.targets) is tested
        too and `dotnet build -r iossimulator-arm64` needs no -p:_IsPublishing=true. -->
   <PropertyGroup>
+    <!-- The .NET version IBTest and ShareExt build for: IBTestNet=11.0 builds net11.0-ios. -->
+    <IBTestNet Condition="'$(IBTestNet)' == ''">10.0</IBTestNet>
     <BeforeMicrosoftNETSdkTargets>$(BeforeMicrosoftNETSdkTargets);$(MSBuildThisFileDirectory)../../src/Majorsilence.AppleTools.Package/build/Majorsilence.AppleTools.Defaults.targets</BeforeMicrosoftNETSdkTargets>
   </PropertyGroup>
 </Project>

@@ -3,7 +3,7 @@
        installs an app extension on every host. -->
   <PropertyGroup>
     <IBTestPlatform Condition="'$(IBTestPlatform)' == ''">ios</IBTestPlatform>
-    <TargetFramework>net10.0-$(IBTestPlatform)</TargetFramework>
+    <TargetFramework>net$(IBTestNet)-$(IBTestPlatform)</TargetFramework>
     <IsAppExtension>true</IsAppExtension>
     <SupportedOSPlatformVersion>15.0</SupportedOSPlatformVersion>
     <SupportedOSPlatformVersion Condition="'$(IBTestPlatform)' == 'maccatalyst'">17.0</SupportedOSPlatformVersion>

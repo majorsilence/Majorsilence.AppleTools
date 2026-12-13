@@ -254,7 +254,7 @@ exports:
                         _nw_resolution_report_get_milliseconds, _nw_resolution_report_get_protocol,
                         _nw_resolution_report_get_source, _nw_resolver_config_add_server_address,
                         _nw_resolver_config_create_https, _nw_resolver_config_create_tls,
-                        _nw_tcp_create_options, _nw_tcp_get_available_receive_buffer,
+                        _nw_retain, _nw_tcp_create_options, _nw_tcp_get_available_receive_buffer,
                         _nw_tcp_get_available_send_buffer, _nw_tcp_options_set_connection_timeout,
                         _nw_tcp_options_set_disable_ack_stretching, _nw_tcp_options_set_disable_ecn,
                         _nw_tcp_options_set_enable_fast_open, _nw_tcp_options_set_enable_keepalive,

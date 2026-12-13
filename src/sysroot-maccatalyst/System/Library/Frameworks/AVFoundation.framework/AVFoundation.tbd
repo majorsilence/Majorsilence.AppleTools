@@ -269,6 +269,7 @@ exports:
                         _AVMediaCharacteristicIsOriginalContent,
                         _AVMediaCharacteristicLanguageTranslation, _AVMediaCharacteristicLegible,
                         _AVMediaCharacteristicMachineGenerated,
+                        _AVMediaCharacteristicSignLanguageInterpretationForAccessibility,
                         _AVMediaCharacteristicTactileMinimal,
                         _AVMediaCharacteristicTranscribesSpokenDialogForAccessibility,
                         _AVMediaCharacteristicUsesWideGamutColorSpace, _AVMediaCharacteristicVisual,

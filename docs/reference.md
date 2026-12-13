@@ -83,8 +83,10 @@ Off a Mac, projects with storyboards or asset catalogs need iOS SDK 26.5 or late
 26.0 runs `actool` and `ibtool` through `/usr/bin/xcrun`, which only exists on
 macOS, and the build stops with an error saying so. Update the workload
 (`dotnet workload update`, or `apple-tools install-workload`), and use an unversioned
-TargetFramework (`net10.0-ios`): a versioned one such as `net10.0-ios26.0` picks
-the 26.0 SDK even from a newer workload. Neither limits which iOS versions the app
+TargetFramework (`net10.0-ios`, `net11.0-ios`): a versioned one such as `net10.0-ios26.0` picks
+the 26.0 SDK even from a newer workload. A newer .NET SDK does the same for an older .NET's
+apps: the .NET 11 SDK's workload builds `net10.0-ios` with iOS SDK 26.0, so target
+`net11.0-ios` with it, or build `net10.0-ios` with the .NET 10 SDK (pinned in `global.json`). Neither limits which iOS versions the app
 runs on; that is `SupportedOSPlatformVersion`.
 
 ### On Linux
@@ -217,7 +219,7 @@ build on a Mac, in the iOS simulator; see [getting started](getting-started.md#6
   the bindings ask for, their Objective-C and Swift members are loaded whether or not managed
   code references them, and the SDK frameworks and Swift libraries those members name
   (`LC_LINKER_OPTION`) are added when the stubs have them. The stubs only list the symbols of the
-  libraries they were generated from (the .NET and iOS runtime packs, MAUI 10.0.130, Firebase
+  libraries they were generated from (the .NET 10 and .NET 11 iOS runtime packs, MAUI 10.0.130 and 11.0.20, Firebase
   Analytics 12.5.0.4, Google App Measurement 12.5.0, Google Maps 9.2.0): a library that imports other SDK symbols fails to link with
   `undefined symbol`; open an issue naming the package and version. Static libraries a binding
   force-loads (`NativeReference` with `ForceLoad`) are linked whole, as with Xcode. Objective-C
@@ -290,12 +292,14 @@ keep `AppleToolsZigVersion` and AotAnywhere's `ZigVersion` the same to download 
 `.github/workflows/ios-validation.yml` builds `test/ios/IBTest` (storyboards
 whose controllers drive their own outlets, actions, segues, cells and gesture
 recognizers, and an asset catalog it checks at run time) on Linux, Windows and
-macOS, with iOS workloads 26.5 and 27.0 (and 26.0 on macOS), and runs every
-build on a Mac's simulator. Builds with the newest iOS workload available are
+macOS, with the .NET 10 iOS workloads 26.5 and 27.0 (and 26.0 on macOS) and the .NET 11
+workload 27.2 (`net11.0-ios`), and runs every build on a Mac's simulator. Mac Catalyst
+builds use workloads 27.0 (.NET 10) and 27.2 (.NET 11). Builds with the newest iOS workload available are
 early warnings that don't fail the run.
 
 Locally: build the tools (`dotnet build Majorsilence.AppleTools.slnx -c Release`), build the app
-for the simulator (`dotnet build test/ios/IBTest -c Release -r iossimulator-arm64`, adding `-p:AppleToolsForce=true` on a Mac), and run
+for the simulator (`dotnet build test/ios/IBTest -c Release -r iossimulator-arm64`, adding `-p:AppleToolsForce=true` on a Mac,
+and `-p:IBTestNet=11.0` for `net11.0-ios`), and run
 `test/ios/run-sim.py <simulator UDID> <IBTest.app>`.
 
 These builds are for local development only; see the README.

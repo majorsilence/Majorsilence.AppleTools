@@ -1,6 +1,6 @@
 # Getting started: iOS apps from Linux, Windows or macOS
 
-This guide sets up a machine to build .NET iOS apps (`net10.0-ios`, Native AOT) without Xcode,
+This guide sets up a machine to build .NET iOS apps (`net10.0-ios` or `net11.0-ios`, Native AOT) without Xcode,
 for the simulator and for your own devices. These are **local development builds**: App Store
 and TestFlight builds still need a Mac with Xcode.
 
@@ -8,9 +8,12 @@ Two packages do the work: the `Majorsilence.AppleTools` MSBuild SDK, which a pro
 to build, and the `apple-tools` command, which gets the machine ready and makes the signing files
 a device build needs. The [reference](reference.md) has the details.
 
-## 1. Install the .NET 10 SDK and apple-tools
+## 1. Install the .NET SDK and apple-tools
 
-Install the .NET 10 SDK from <https://dot.net>, then:
+Install the .NET 10 or .NET 11 SDK from <https://dot.net>. The iOS workload installed in step 2
+is the one for that SDK: with the .NET 11 SDK, target `net11.0-ios`. Its workload builds
+`net10.0-ios` apps with iOS SDK 26.0 only, which off a Mac can't compile storyboards or asset
+catalogs. To keep `net10.0-ios`, use the .NET 10 SDK (pin it in `global.json`). Then:
 
 ```sh
 dotnet tool install -g Majorsilence.AppleTools.Cli

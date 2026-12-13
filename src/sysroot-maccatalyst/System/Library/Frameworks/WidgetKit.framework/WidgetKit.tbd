@@ -1,0 +1,12 @@
+--- !tapi-tbd
+tbd-version:     4
+targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+install-name:    '/System/Library/Frameworks/WidgetKit.framework/WidgetKit'
+compatibility-version: 0.0.0
+exports:
+  - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
+    symbols:          [ '_$s9WidgetKit0A6CenterC15reloadTimelines6ofKindySS_tFTj',
+                        '_$s9WidgetKit0A6CenterC18reloadAllTimelinesyyFTj',
+                        '_$s9WidgetKit0A6CenterC6sharedACvgZ', '_$s9WidgetKit0A6CenterCMa' ]
+    objc-classes:     [ XamarinWidgetKitSwiftFunctions ]
+...

@@ -6,7 +6,8 @@ compatibility-version: 0.0.0
 exports:
   - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
     symbols:          [ _AVKitErrorDomain ]
-    objc-classes:     [ AVCaptureEvent, AVCaptureEventInteraction,
+    objc-classes:     [ AVCaptureDeviceDescriptor, AVCaptureDeviceDirectionCoordinator,
+                        AVCaptureDeviceDirectionMap, AVCaptureEvent, AVCaptureEventInteraction,
                         AVLegibleMediaOptionsMenuController, AVPictureInPictureController,
                         AVPictureInPictureControllerContentSource,
                         AVPictureInPictureVideoCallViewController, AVPlaybackSpeed,
