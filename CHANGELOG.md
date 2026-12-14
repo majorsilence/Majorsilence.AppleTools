@@ -13,6 +13,11 @@ Both packages, `Majorsilence.AppleTools` (the MSBuild SDK) and `Majorsilence.App
   Catalyst). The stubs record iOS SDK 27.2. `apple-tools install-workload` and `doctor` already
   handle the 11.0.100 band; `doctor` reports the .NET 11 SDK pack ahead of the .NET 10 one the
   .NET 11 workload also installs. .NET 10 stays supported.
+- **Mac Catalyst on .NET 11 off a Mac.** Workload 27.2's `PrepareAssemblies` task sets the Xcode
+  developer directory only on macOS and then requires it, so builds failed with
+  "DeveloperDirectory is not set". The build copies the workload's task folder to
+  `obj/appletools-workload`, patches `assembly-preparer.dll` there (with Mono.Cecil) to fall back
+  to `DEVELOPER_DIR`, and runs that one task from the copy. The installed workload is unchanged.
 - **`<Foundation/Foundation.h>` declares only Foundation's classes**, as the SDK's header does.
   The .NET 11 workload compiles a generated `inlined-class-gethandle.m` that imports only
   Foundation and declares every other class it names itself, which failed with `duplicate
@@ -24,6 +29,11 @@ Both packages, `Majorsilence.AppleTools` (the MSBuild SDK) and `Majorsilence.App
   apps with iOS SDK 26.0 only, which can't compile storyboards or asset catalogs without
   `/usr/bin/xcrun`. The error now says to target `net11.0-ios` or pin the .NET 10 SDK, rather
   than to update the workload.
+- **Device signing with workload 27.2.** It finds a provisioning profile only in its profile
+  folders, no longer by path, so signed builds failed with "Could not locate the provisioning
+  profile". With 27.2 and later the build installs `AppleToolsProvisioningProfile` there as
+  `<UUID>.mobileprovision`, as Xcode does: `~/Library/Developer/Xcode/UserData/Provisioning
+  Profiles`, or on Windows `%LOCALAPPDATA%\Xamarin\iOS\Provisioning\Profiles`.
 - CI builds IBTest as `net11.0-ios` with workload 27.2.11078 on Linux, Windows and macOS, and
   as `net11.0-maccatalyst` (`-p:IBTestNet=11.0` selects the .NET version of the test apps).
 

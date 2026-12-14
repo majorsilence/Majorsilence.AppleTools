@@ -29,6 +29,29 @@ public sealed class Provisioning
     public IReadOnlyList<string> Devices { get; init; } = [];
     public IReadOnlyDictionary<string, object> Entitlements { get; init; } = new Dictionary<string, object>();
 
+    /// <summary>
+    /// The folder the workload searches for profiles (dotnet/macios-devtools
+    /// MobileProvision.ProfileDirectories): Xcode's, or on Windows the one Visual Studio fills.
+    /// </summary>
+    public static string WorkloadProfileFolder() => OperatingSystem.IsWindows()
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Xamarin", "iOS", "Provisioning", "Profiles")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library", "Developer", "Xcode", "UserData", "Provisioning Profiles");
+
+    /// <summary>
+    /// Copies <paramref name="profile"/> into <paramref name="folder"/> under its own file name,
+    /// replacing it in one step: the projects of a solution may install the same one at once.
+    /// </summary>
+    public static void Install(string profile, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        string target = Path.Combine(folder, Path.GetFileName(profile));
+        if (File.Exists(target) && File.ReadAllBytes(target).AsSpan().SequenceEqual(File.ReadAllBytes(profile)))
+            return;
+        string temporary = Path.Combine(folder, Path.GetRandomFileName());
+        File.Copy(profile, temporary);
+        File.Move(temporary, target, overwrite: true);
+    }
+
     public static Provisioning Load(byte[] data)
     {
         byte[] content;

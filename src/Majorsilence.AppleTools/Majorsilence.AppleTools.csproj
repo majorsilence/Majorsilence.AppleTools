@@ -26,6 +26,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Patches a copy of one workload assembly (WorkloadPatch). -->
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
     <!-- SignedCms, for the CMS blob in identity code signatures. Keep it on the target
          framework's servicing line (8.0.x for net8.0): newer majors carry an app-local
          System.Formats.Asn1 that shadows the framework's once the tool rolls forward to a

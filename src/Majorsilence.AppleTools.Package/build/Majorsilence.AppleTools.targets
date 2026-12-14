@@ -56,6 +56,22 @@
     <_AppleToolsDotnetHost Condition="'$(_AppleToolsDotnetHost)' == ''">dotnet</_AppleToolsDotnetHost>
   </PropertyGroup>
 
+  <!-- .NET 11 Mac Catalyst off a Mac: the workload's PrepareAssemblies task fails with
+       "DeveloperDirectory is not set" (a dotnet/macios bug: it sets it on macOS only). Only that
+       task is loaded from a copy of the workload's task folder with the property patched, made by
+       AppleToolsSetup; the installed workload is not changed. -->
+  <PropertyGroup>
+    <_AppleToolsPatchWorkload Condition="'$(_AppleToolsActive)' == 'true' and '$(TargetPlatformIdentifier)' == 'MacCatalyst' and !$([MSBuild]::IsOSPlatform('OSX')) and '$(MSBuildRuntimeType)' == 'Core' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '11.0'))">true</_AppleToolsPatchWorkload>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_AppleToolsPatchWorkload)' == 'true'">
+    <_AppleToolsPatchedTasksDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'appletools-workload'))</_AppleToolsPatchedTasksDir>
+  </PropertyGroup>
+  <UsingTask TaskName="Xamarin.MacDev.Tasks.PrepareAssemblies"
+             AssemblyFile="$(_AppleToolsPatchedTasksDir)Xamarin.MacDev.Tasks.dll"
+             Runtime="NET"
+             Override="true"
+             Condition="'$(_AppleToolsPatchWorkload)' == 'true'" />
+
   <!-- Process-wide environment for the workload's tool launches: the tasks start
        tools in-process with Process.Start, so they inherit it. -->
   <UsingTask TaskName="AppleToolsSetEnvironment"
@@ -313,6 +329,10 @@
     <Error Condition="'$(PublishAot)' != 'true' or '$(_IsPublishing)' != 'true'"
            Text="apple-tools: building iOS apps without a Mac requires Native AOT, and this build is not using it (PublishAot='$(PublishAot)', _IsPublishing='$(_IsPublishing)'). The Majorsilence.AppleTools SDK turns it on unless the project sets PublishAot or AppleToolsDefaultNativeAot=false: remove that, or set &lt;PublishAot&gt;true&lt;/PublishAot&gt; in the app's project. The Mono runtime's iOS AOT compiler only exists for macOS hosts." />
 
+    <Exec Condition="'$(_AppleToolsPatchWorkload)' == 'true'"
+          Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; patch-workload --from &quot;$(_XamarinSdkRootDirectory)tools/msbuild/net$(TargetFrameworkVersion.TrimStart('v'))&quot; --out &quot;$(_AppleToolsPatchedTasksDir.TrimEnd('/').TrimEnd('\'))&quot;"
+          StandardOutputImportance="Low" />
+
     <PropertyGroup>
       <!-- Point the workload at the chosen Xcode instead of xcode-select. -->
       <XcodeLocation>$(AppleToolsXcodeDir)</XcodeLocation>
@@ -390,7 +410,8 @@
          AppleToolsProvisioningProfile  - the .mobileprovision covering the app's bundle ID
        The tool checks they belong together and pre-sets the detected signing key, which makes
        DetectSigningIdentity skip its own search; the detected profile, app ID and distribution
-       type are then set the way it would have. Our codesign reads the .p12 from the environment. -->
+       type are then set the way it would have. Our codesign reads the .p12 from the environment.
+       Workloads from 27.2 find a profile only in their profile folder, so it is installed there. -->
   <Target Name="_AppleToolsSigningIdentity"
           Condition="'$(_AppleToolsActive)' == 'true' and '$(EnableCodeSigning)' == 'true' and '$(_SdkIsSimulator)' != 'true' and ('$(TargetPlatformIdentifier)' == 'iOS' or '$(AppleToolsSignP12File)' != '')"
           BeforeTargets="_DetectSigningIdentity"
@@ -406,9 +427,10 @@
       <_AppleToolsSigningDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'appletools-signing'))</_AppleToolsSigningDir>
       <_AppleToolsSignP12>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AppleToolsSignP12File)'))</_AppleToolsSignP12>
       <_AppleToolsSignP12Password Condition="'$(AppleToolsSignP12PasswordFile)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AppleToolsSignP12PasswordFile)'))</_AppleToolsSignP12Password>
+      <_AppleToolsSignInstall Condition="'$(_PackageVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(_PackageVersion)', '27.2'))"> --install</_AppleToolsSignInstall>
     </PropertyGroup>
 
-    <Exec Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; signing-identity --p12 &quot;$(_AppleToolsSignP12)&quot; @(_AppleToolsSignPasswordArg->'--password-file &quot;%(Identity)&quot;') --profile &quot;$(AppleToolsProvisioningProfile)&quot; --bundle-id &quot;$(_BundleIdentifier)&quot; --out &quot;$(_AppleToolsSigningDir.TrimEnd('/').TrimEnd('\'))&quot;"
+    <Exec Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; signing-identity --p12 &quot;$(_AppleToolsSignP12)&quot; @(_AppleToolsSignPasswordArg->'--password-file &quot;%(Identity)&quot;') --profile &quot;$(AppleToolsProvisioningProfile)&quot; --bundle-id &quot;$(_BundleIdentifier)&quot; --out &quot;$(_AppleToolsSigningDir.TrimEnd('/').TrimEnd('\'))&quot;$(_AppleToolsSignInstall)"
           ConsoleToMSBuild="true"
           StandardOutputImportance="Low">
       <Output TaskParameter="ConsoleOutput" PropertyName="_AppleToolsSigningInfo" />
@@ -450,8 +472,9 @@
           Condition="'$(_AppleToolsSigningInfo)' != ''"
           AfterTargets="_DetectSigningIdentity">
     <PropertyGroup>
-      <!-- The workload finds a profile as Path.Combine(profileDir, name + ".mobileprovision"),
-           so the rooted path (without extension) of our copy works as its "name". -->
+      <!-- Before 27.2 the workload finds a profile as Path.Combine(profileDir, name +
+           ".mobileprovision"), so the rooted path (without extension) of our copy works as its
+           "name"; from 27.2 this is the installed profile's UUID. -->
       <_ProvisioningProfile>$(_AppleToolsSigningInfo.Split('|')[1])</_ProvisioningProfile>
       <_AppIdentifier>$(_AppleToolsSigningInfo.Split('|')[2])</_AppIdentifier>
       <_DistributionType>$(_AppleToolsSigningInfo.Split('|')[3])</_DistributionType>

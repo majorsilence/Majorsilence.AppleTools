@@ -40,6 +40,7 @@
 
   <ItemGroup>
     <!-- Keep in step with src/Majorsilence.AppleTools (8.0.x for net8.0; see the note there). -->
+    <PackageReference Include="Mono.Cecil" Version="0.11.6" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
   </ItemGroup>
 

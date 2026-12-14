@@ -137,6 +137,10 @@ app, its frameworks and the embedded profile with that identity. Entitlements
 come from the profile, as with Xcode. To build an unsigned device app instead,
 set `EnableCodeSigning=false`.
 
+Workload 27.2 and later find a profile only in their profile folder, so the build installs it
+there as `<UUID>.mobileprovision`, as Xcode does: `~/Library/Developer/Xcode/UserData/Provisioning
+Profiles`, or on Windows `%LOCALAPPDATA%\Xamarin\iOS\Provisioning\Profiles`.
+
 `dotnet run` installs and starts the app with `apple-tools device run`, on the connected device
 (through pymobiledevice3, libimobiledevice or, on a Mac, Xcode's `devicectl`) or, for a simulator
 build on a Mac, in the iOS simulator; see [getting started](getting-started.md#6-install-and-run).
