@@ -481,6 +481,22 @@
     </PropertyGroup>
   </Target>
 
+  <!-- .NET 11: ILC reads the assemblies from linked/, where the workload copies the ones
+       PrepareAssemblies rewrote but, a dotnet/macios bug, not their .pdb files: the SDK pairs a
+       .pdb with an assembly of the same folder, and the .pdb it knows of is the original's. The
+       app's code then has no source lines in its .dSYM. Copy the rewritten assemblies' .pdb. -->
+  <Target Name="_AppleToolsLinkedSymbols"
+          Condition="'$(_AppleToolsActive)' == 'true' and '$(_SkipILLink)' == 'true'"
+          AfterTargets="_PopulateLinkDirWhenSkippingILLink">
+    <ItemGroup>
+      <_AppleToolsLinkedSymbols Include="@(ManagedAssemblyToLink->'%(RootDir)%(Directory)%(Filename).pdb')" />
+      <_AppleToolsExistingSymbols Include="@(_AppleToolsLinkedSymbols)" Condition="Exists('%(Identity)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AppleToolsExistingSymbols)" DestinationFolder="$(IntermediateLinkDir)" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
+  </Target>
+
   <!-- AppleToolsGeneratedHeaders=true: compile the workload's generated native code
        (main.mm, registrar.mm) against Objective-C declarations generated from the binding
        assemblies' metadata ([Register], [Protocol], struct layouts) instead of the SDK's

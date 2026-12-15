@@ -18,6 +18,9 @@ Both packages, `Majorsilence.AppleTools` (the MSBuild SDK) and `Majorsilence.App
   "DeveloperDirectory is not set". The build copies the workload's task folder to
   `obj/appletools-workload`, patches `assembly-preparer.dll` there (with Mono.Cecil) to fall back
   to `DEVELOPER_DIR`, and runs that one task from the copy. The installed workload is unchanged.
+- **Source lines in .NET 11 `.dSYM` files.** The workload hands the Native AOT compiler the app's
+  assemblies without their `.pdb` files, so crash reports had method names but no lines for the
+  app's own code. The build copies the `.pdb` files next to them.
 - **`<Foundation/Foundation.h>` declares only Foundation's classes**, as the SDK's header does.
   The .NET 11 workload compiles a generated `inlined-class-gethandle.m` that imports only
   Foundation and declares every other class it names itself, which failed with `duplicate

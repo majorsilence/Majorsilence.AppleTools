@@ -25,6 +25,10 @@ public static class WorkloadPatch
         if (!File.Exists(source))
             throw new AppleToolException($"apple-tools: the workload has no {PatchedAssembly} in {from}.");
 
+        // Builds of one project (Debug and Release, say) share the folder and may run at once.
+        Directory.CreateDirectory(to);
+        using var exclusive = Lock(Path.Combine(to, ".lock"));
+
         foreach (string file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
         {
             string relative = Path.GetRelativePath(from, file);
@@ -43,11 +47,27 @@ public static class WorkloadPatch
         DateTime stamp = File.GetLastWriteTimeUtc(source);
         if (File.Exists(patched) && File.GetLastWriteTimeUtc(patched) == stamp)
             return;
-        Directory.CreateDirectory(to);
         string temporary = patched + ".tmp";
         Patch(source, temporary);
         File.SetLastWriteTimeUtc(temporary, stamp);
         File.Move(temporary, patched, overwrite: true);
+    }
+
+    // Held until disposed; another process opening it gets an IOException until then.
+    static FileStream Lock(string path)
+    {
+        var deadline = DateTime.UtcNow.AddMinutes(2);
+        while (true)
+        {
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (DateTime.UtcNow < deadline)
+            {
+                Thread.Sleep(100);
+            }
+        }
     }
 
     /// <summary>
