@@ -3,6 +3,43 @@
 Both packages, `Majorsilence.AppleTools` (the MSBuild SDK) and `Majorsilence.AppleTools.Cli` (the
 `apple-tools` .NET tool), share a version number.
 
+## Unreleased
+
+- **.NET 11 (`net11.0-ios`, `net11.0-maccatalyst`).** The link stubs now also cover the .NET 11
+  iOS and Mac Catalyst workload 27.2.11078 (its runtime packs and platform assembly), the .NET 11
+  Native AOT runtime (11.0.1) and MAUI 11.0.20's interop library, which adds stubs for
+  ActivityKit, AppIntents, AppIntentsTypeSupport, CoreAudioTypes, LocalAuthenticationEmbeddedUI,
+  RelevanceKit, WidgetKit and `_AppIntents_SwiftUI` (and `libswiftSynchronization` for Mac
+  Catalyst). The stubs record iOS SDK 27.2. `apple-tools install-workload` and `doctor` already
+  handle the 11.0.100 band; `doctor` reports the .NET 11 SDK pack ahead of the .NET 10 one the
+  .NET 11 workload also installs. .NET 10 stays supported.
+- **Mac Catalyst on .NET 11 off a Mac.** Workload 27.2's `PrepareAssemblies` task sets the Xcode
+  developer directory only on macOS and then requires it, so builds failed with
+  "DeveloperDirectory is not set". The build copies the workload's task folder to
+  `obj/appletools-workload`, patches `assembly-preparer.dll` there (with Mono.Cecil) to fall back
+  to `DEVELOPER_DIR`, and runs that one task from the copy. The installed workload is unchanged.
+- **Source lines in .NET 11 `.dSYM` files.** The workload hands the Native AOT compiler the app's
+  assemblies without their `.pdb` files, so crash reports had method names but no lines for the
+  app's own code. The build copies the `.pdb` files next to them.
+- **`<Foundation/Foundation.h>` declares only Foundation's classes**, as the SDK's header does.
+  The .NET 11 workload compiles a generated `inlined-class-gethandle.m` that imports only
+  Foundation and declares every other class it names itself, which failed with `duplicate
+  interface definition for class 'UIApplication'` when Foundation.h declared every framework's
+  classes. The generated declarations are now `AppleToolsObjC-Foundation.h` (C types, protocols,
+  Foundation's classes) and `AppleToolsObjC.h` (that, then every other class); other framework
+  headers still import everything.
+- **Clearer error for `net10.0-ios` on the .NET 11 SDK** off a Mac: its workload builds .NET 10
+  apps with iOS SDK 26.0 only, which can't compile storyboards or asset catalogs without
+  `/usr/bin/xcrun`. The error now says to target `net11.0-ios` or pin the .NET 10 SDK, rather
+  than to update the workload.
+- **Device signing with workload 27.2.** It finds a provisioning profile only in its profile
+  folders, no longer by path, so signed builds failed with "Could not locate the provisioning
+  profile". With 27.2 and later the build installs `AppleToolsProvisioningProfile` there as
+  `<UUID>.mobileprovision`, as Xcode does: `~/Library/Developer/Xcode/UserData/Provisioning
+  Profiles`, or on Windows `%LOCALAPPDATA%\Xamarin\iOS\Provisioning\Profiles`.
+- CI builds IBTest as `net11.0-ios` with workload 27.2.11078 on Linux, Windows and macOS, and
+  as `net11.0-maccatalyst` (`-p:IBTestNet=11.0` selects the .NET version of the test apps).
+
 ## 0.7.0
 
 - **Native AOT apps linked by zig no longer crash at their first garbage collection.** zig 0.17's

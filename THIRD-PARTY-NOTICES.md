@@ -20,6 +20,7 @@ projects document or implement, as the comments in the named files say.
 | Firebase Analytics and Google App Measurement (the `AdamE.Firebase.iOS.Analytics` and `AdamE.Google.iOS.GoogleAppMeasurement` packages and the archive the latter downloads) | Google's binaries, under the [Firebase terms of service](https://firebase.google.com/terms/) | The names of the Apple symbols their static libraries import, read to decide which symbols the link stubs list; nothing of theirs is in the stubs or this repository | `src/sysroot`, `src/sysroot-maccatalyst` |
 | Google Maps SDK for iOS (the `AdamE.Google.iOS.Maps` package and the archive it downloads) | Google's binaries, under the [Google Maps Platform terms of service](https://cloud.google.com/maps-platform/terms) | The names of the Apple symbols its static framework imports, read to decide which symbols the iOS link stubs list; nothing of its is in the stubs or this repository | `src/sysroot` |
 | [apple-oss-distributions/cctools](https://github.com/apple-oss-distributions/cctools) (`misc/strip.c`) and [apple-oss-distributions/dyld](https://github.com/apple-oss-distributions/dyld) (`other-tools/prune_trie.cpp`, `mach_o_writer/ExportsTrieWriter.cpp`) | Apple Public Source License 2.0 | Which symbols `strip -s` keeps and how it lays out the symbol, string and indirect tables; how the export trie is rebuilt | `src/Majorsilence.AppleTools/Strip.cs`, `ExportTrie.cs` |
+| [jbevain/cecil](https://github.com/jbevain/cecil) (the `Mono.Cecil` NuGet package) | MIT | Shipped unmodified with the tools; rewrites one method in a build-local copy of a workload assembly | `src/Majorsilence.AppleTools/WorkloadPatch.cs` |
 | [StuDevLabs/AotAnywhere](https://github.com/StuDevLabs/AotAnywhere) | MIT | The project these tools were first written in, as its iOS support; the zig resolver and SDK entry point are adapted from its MSBuild files | whole repository; `src/Majorsilence.AppleTools.Package/build/AppleToolsZig.targets`, `Sdk/` |
 
 `src/sysroot` holds generated linker stubs (`.tbd` files). They list symbol and library names only,
@@ -64,6 +65,13 @@ text is in `LICENSE-APACHE`. The exception reads:
 ## dotnet/macios, dotnet/macios-devtools, dotnet/runtime, dotnet/maui
 
 Copyright (c) .NET Foundation and Contributors
+
+Licensed under the MIT License (text below).
+
+## Mono.Cecil
+
+Copyright (c) 2008 - 2015 Jb Evain
+Copyright (c) 2008 - 2011 Novell, Inc.
 
 Licensed under the MIT License (text below).
 

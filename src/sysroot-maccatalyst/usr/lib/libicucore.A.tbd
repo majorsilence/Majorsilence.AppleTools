@@ -5,6 +5,6 @@ install-name:    '/usr/lib/libicucore.A.dylib'
 compatibility-version: 0.0.0
 exports:
   - targets:         [ arm64-maccatalyst, x86_64-maccatalyst ]
-    symbols:          [ _u_toupper, _uidna_close, _uidna_nameToASCII, _uidna_nameToUnicode,
-                        _uidna_openUTS46 ]
+    symbols:          [ _u_tolower, _u_toupper, _uidna_close, _uidna_nameToASCII,
+                        _uidna_nameToUnicode, _uidna_openUTS46 ]
 ...

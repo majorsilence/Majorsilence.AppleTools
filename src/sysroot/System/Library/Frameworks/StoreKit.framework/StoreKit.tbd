@@ -83,5 +83,6 @@ exports:
                         SKProductDiscount, SKProductStorePromotionController,
                         SKProductSubscriptionPeriod, SKProductsRequest, SKProductsResponse,
                         SKReceiptRefreshRequest, SKRequest, SKStoreProductViewController,
-                        SKStoreReviewController, SKStorefront, XamarinSwiftFunctions ]
+                        SKStoreReviewController, SKStorefront, XamarinStoreKitSwiftFunctions,
+                        XamarinSwiftFunctions ]
 ...

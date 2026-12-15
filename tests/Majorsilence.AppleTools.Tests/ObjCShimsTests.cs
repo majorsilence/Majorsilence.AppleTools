@@ -17,7 +17,33 @@ namespace Majorsilence.AppleTools.Tests
         {
             dir = Path.Combine(Path.GetTempPath(), "appletools-objcshims-" + Guid.NewGuid().ToString("N"));
             ObjCShims.Generate([typeof(Foundation.NSObject).Assembly.Location], dir);
-            return File.ReadAllText(Path.Combine(dir, ObjCShims.DeclarationsFile));
+            // Everything the full header declares: Foundation's part, which it imports, then the rest.
+            return File.ReadAllText(Path.Combine(dir, ObjCShims.FoundationDeclarationsFile)) + File.ReadAllText(Path.Combine(dir, ObjCShims.DeclarationsFile));
+        }
+
+        // <Foundation/Foundation.h> declares Foundation's classes only, as the SDK's does: the
+        // .NET 11 workload's inlined-class-gethandle.m imports it and then declares the other
+        // classes itself (`__attribute__((weak_import)) @interface UIView : NSObject @end`).
+        [Test]
+        public async Task FoundationHeaderDeclaresOnlyFoundationClasses()
+        {
+            Generate(out var dir);
+            string foundation = File.ReadAllText(Path.Combine(dir, ObjCShims.FoundationDeclarationsFile));
+            string all = File.ReadAllText(Path.Combine(dir, ObjCShims.DeclarationsFile));
+
+            await Assert.That(File.ReadAllText(Path.Combine(dir, "Foundation", "Foundation.h"))).Contains($"#import <{ObjCShims.FoundationDeclarationsFile}>");
+            await Assert.That(foundation).Contains("@interface NSString : NSObject <NSCopying, NSSecureCoding> @end");
+            await Assert.That(foundation).Contains("@protocol UITableViewDelegate <UIScrollViewDelegate> @end");
+            await Assert.That(foundation).DoesNotContain("UIView");
+            await Assert.That(foundation).DoesNotContain("UIResponder");
+
+            await Assert.That(all).Contains($"#import <{ObjCShims.FoundationDeclarationsFile}>");
+            await Assert.That(all).Contains("@interface UIView : UIResponder @end");
+            await Assert.That(all).DoesNotContain("@interface NSString");
+
+            // Other Foundation headers the generated code imports follow the umbrella.
+            ObjCShims.EnsureHeader(dir, "Foundation/NSObjCRuntime.h");
+            await Assert.That(File.ReadAllText(Path.Combine(dir, "Foundation", "NSObjCRuntime.h"))).Contains($"#import <{ObjCShims.FoundationDeclarationsFile}>");
         }
 
         [Test]

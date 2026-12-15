@@ -56,6 +56,22 @@
     <_AppleToolsDotnetHost Condition="'$(_AppleToolsDotnetHost)' == ''">dotnet</_AppleToolsDotnetHost>
   </PropertyGroup>
 
+  <!-- .NET 11 Mac Catalyst off a Mac: the workload's PrepareAssemblies task fails with
+       "DeveloperDirectory is not set" (a dotnet/macios bug: it sets it on macOS only). Only that
+       task is loaded from a copy of the workload's task folder with the property patched, made by
+       AppleToolsSetup; the installed workload is not changed. -->
+  <PropertyGroup>
+    <_AppleToolsPatchWorkload Condition="'$(_AppleToolsActive)' == 'true' and '$(TargetPlatformIdentifier)' == 'MacCatalyst' and !$([MSBuild]::IsOSPlatform('OSX')) and '$(MSBuildRuntimeType)' == 'Core' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion)', '11.0'))">true</_AppleToolsPatchWorkload>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(_AppleToolsPatchWorkload)' == 'true'">
+    <_AppleToolsPatchedTasksDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'appletools-workload'))</_AppleToolsPatchedTasksDir>
+  </PropertyGroup>
+  <UsingTask TaskName="Xamarin.MacDev.Tasks.PrepareAssemblies"
+             AssemblyFile="$(_AppleToolsPatchedTasksDir)Xamarin.MacDev.Tasks.dll"
+             Runtime="NET"
+             Override="true"
+             Condition="'$(_AppleToolsPatchWorkload)' == 'true'" />
+
   <!-- Process-wide environment for the workload's tool launches: the tasks start
        tools in-process with Process.Start, so they inherit it. -->
   <UsingTask TaskName="AppleToolsSetEnvironment"
@@ -297,15 +313,25 @@
       <_AppleToolsOldWorkloadAssets Condition="!$([MSBuild]::IsOSPlatform('OSX')) and '$(_PackageVersion)' != '' and $([MSBuild]::VersionLessThan('$(_PackageVersion)', '26.5')) and ('@(ImageAsset)' != '' or '@(InterfaceDefinition)' != '')">true</_AppleToolsOldWorkloadAssets>
       <!-- A versioned TFM (net10.0-ios26.0) picks that SDK pack even from a newer workload. -->
       <_AppleToolsPinnedTfm Condition="$(TargetFramework.Contains('-ios$(TargetPlatformVersion)'))">true</_AppleToolsPinnedTfm>
+      <!-- A newer .NET SDK's workload carries an older .NET's apps at that .NET's first iOS SDK
+           only (the .NET 11 SDK builds net10.0-ios with iOS 26.0), whatever workload is installed. -->
+      <_AppleToolsOlderTfm Condition="'$(BundledNETCoreAppTargetFrameworkVersion)' != '' and $([MSBuild]::VersionGreaterThan('$(BundledNETCoreAppTargetFrameworkVersion)', '$(TargetFrameworkVersion)'))">true</_AppleToolsOlderTfm>
+      <_AppleToolsTfmVersion>$(TargetFrameworkVersion.TrimStart('v'))</_AppleToolsTfmVersion>
     </PropertyGroup>
     <Error Condition="'$(_AppleToolsOldWorkloadAssets)' == 'true' and '$(_AppleToolsPinnedTfm)' == 'true'"
            Text="apple-tools: TargetFramework '$(TargetFramework)' selects iOS SDK $(_PackageVersion), which compiles asset catalogs and storyboards through /usr/bin/xcrun, a Mac-only tool. Off a Mac, use TargetFramework '$(TargetFramework.Replace('-ios$(TargetPlatformVersion)', '-ios'))' (or iOS 26.5 or later); the iOS versions the app runs on are set by SupportedOSPlatformVersion, not by the TargetFramework." />
-    <Error Condition="'$(_AppleToolsOldWorkloadAssets)' == 'true' and '$(_AppleToolsPinnedTfm)' != 'true'"
+    <Error Condition="'$(_AppleToolsOldWorkloadAssets)' == 'true' and '$(_AppleToolsPinnedTfm)' != 'true' and '$(_AppleToolsOlderTfm)' == 'true'"
+           Text="apple-tools: the .NET $(BundledNETCoreAppTargetFrameworkVersion) SDK builds TargetFramework '$(TargetFramework)' with iOS SDK $(_PackageVersion), which compiles asset catalogs and storyboards through /usr/bin/xcrun, a Mac-only tool. Off a Mac, use TargetFramework '$(TargetFramework.Replace('net$(_AppleToolsTfmVersion)', 'net$(BundledNETCoreAppTargetFrameworkVersion)'))', or build with the .NET $(_AppleToolsTfmVersion) SDK (pin it in global.json)." />
+    <Error Condition="'$(_AppleToolsOldWorkloadAssets)' == 'true' and '$(_AppleToolsPinnedTfm)' != 'true' and '$(_AppleToolsOlderTfm)' != 'true'"
            Text="apple-tools: iOS workload $(_PackageVersion) compiles asset catalogs and storyboards through /usr/bin/xcrun, a Mac-only tool. Off a Mac, use iOS workload 26.5 or later: `dotnet workload update`, or `apple-tools install-workload` (on Linux). The iOS versions the app runs on are set by SupportedOSPlatformVersion, not by the workload version." />
     <Error Condition="!Exists('$(AppleToolsXcodeDir)/Contents/version.plist')"
            Text="apple-tools: no Xcode found at '$(AppleToolsXcodeDir)'. Set AppleToolsXcodeDir to an Xcode folder, or leave it unset to build without one." />
     <Error Condition="'$(PublishAot)' != 'true' or '$(_IsPublishing)' != 'true'"
            Text="apple-tools: building iOS apps without a Mac requires Native AOT, and this build is not using it (PublishAot='$(PublishAot)', _IsPublishing='$(_IsPublishing)'). The Majorsilence.AppleTools SDK turns it on unless the project sets PublishAot or AppleToolsDefaultNativeAot=false: remove that, or set &lt;PublishAot&gt;true&lt;/PublishAot&gt; in the app's project. The Mono runtime's iOS AOT compiler only exists for macOS hosts." />
+
+    <Exec Condition="'$(_AppleToolsPatchWorkload)' == 'true'"
+          Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; patch-workload --from &quot;$(_XamarinSdkRootDirectory)tools/msbuild/net$(TargetFrameworkVersion.TrimStart('v'))&quot; --out &quot;$(_AppleToolsPatchedTasksDir.TrimEnd('/').TrimEnd('\'))&quot;"
+          StandardOutputImportance="Low" />
 
     <PropertyGroup>
       <!-- Point the workload at the chosen Xcode instead of xcode-select. -->
@@ -384,7 +410,8 @@
          AppleToolsProvisioningProfile  - the .mobileprovision covering the app's bundle ID
        The tool checks they belong together and pre-sets the detected signing key, which makes
        DetectSigningIdentity skip its own search; the detected profile, app ID and distribution
-       type are then set the way it would have. Our codesign reads the .p12 from the environment. -->
+       type are then set the way it would have. Our codesign reads the .p12 from the environment.
+       Workloads from 27.2 find a profile only in their profile folder, so it is installed there. -->
   <Target Name="_AppleToolsSigningIdentity"
           Condition="'$(_AppleToolsActive)' == 'true' and '$(EnableCodeSigning)' == 'true' and '$(_SdkIsSimulator)' != 'true' and ('$(TargetPlatformIdentifier)' == 'iOS' or '$(AppleToolsSignP12File)' != '')"
           BeforeTargets="_DetectSigningIdentity"
@@ -400,9 +427,10 @@
       <_AppleToolsSigningDir>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'appletools-signing'))</_AppleToolsSigningDir>
       <_AppleToolsSignP12>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AppleToolsSignP12File)'))</_AppleToolsSignP12>
       <_AppleToolsSignP12Password Condition="'$(AppleToolsSignP12PasswordFile)' != ''">$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(AppleToolsSignP12PasswordFile)'))</_AppleToolsSignP12Password>
+      <_AppleToolsSignInstall Condition="'$(_PackageVersion)' != '' and $([MSBuild]::VersionGreaterThanOrEquals('$(_PackageVersion)', '27.2'))"> --install</_AppleToolsSignInstall>
     </PropertyGroup>
 
-    <Exec Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; signing-identity --p12 &quot;$(_AppleToolsSignP12)&quot; @(_AppleToolsSignPasswordArg->'--password-file &quot;%(Identity)&quot;') --profile &quot;$(AppleToolsProvisioningProfile)&quot; --bundle-id &quot;$(_BundleIdentifier)&quot; --out &quot;$(_AppleToolsSigningDir.TrimEnd('/').TrimEnd('\'))&quot;"
+    <Exec Command="&quot;$(_AppleToolsDotnetHost)&quot; &quot;$(_AppleToolsDll)&quot; signing-identity --p12 &quot;$(_AppleToolsSignP12)&quot; @(_AppleToolsSignPasswordArg->'--password-file &quot;%(Identity)&quot;') --profile &quot;$(AppleToolsProvisioningProfile)&quot; --bundle-id &quot;$(_BundleIdentifier)&quot; --out &quot;$(_AppleToolsSigningDir.TrimEnd('/').TrimEnd('\'))&quot;$(_AppleToolsSignInstall)"
           ConsoleToMSBuild="true"
           StandardOutputImportance="Low">
       <Output TaskParameter="ConsoleOutput" PropertyName="_AppleToolsSigningInfo" />
@@ -444,12 +472,29 @@
           Condition="'$(_AppleToolsSigningInfo)' != ''"
           AfterTargets="_DetectSigningIdentity">
     <PropertyGroup>
-      <!-- The workload finds a profile as Path.Combine(profileDir, name + ".mobileprovision"),
-           so the rooted path (without extension) of our copy works as its "name". -->
+      <!-- Before 27.2 the workload finds a profile as Path.Combine(profileDir, name +
+           ".mobileprovision"), so the rooted path (without extension) of our copy works as its
+           "name"; from 27.2 this is the installed profile's UUID. -->
       <_ProvisioningProfile>$(_AppleToolsSigningInfo.Split('|')[1])</_ProvisioningProfile>
       <_AppIdentifier>$(_AppleToolsSigningInfo.Split('|')[2])</_AppIdentifier>
       <_DistributionType>$(_AppleToolsSigningInfo.Split('|')[3])</_DistributionType>
     </PropertyGroup>
+  </Target>
+
+  <!-- .NET 11: ILC reads the assemblies from linked/, where the workload copies the ones
+       PrepareAssemblies rewrote but, a dotnet/macios bug, not their .pdb files: the SDK pairs a
+       .pdb with an assembly of the same folder, and the .pdb it knows of is the original's. The
+       app's code then has no source lines in its .dSYM. Copy the rewritten assemblies' .pdb. -->
+  <Target Name="_AppleToolsLinkedSymbols"
+          Condition="'$(_AppleToolsActive)' == 'true' and '$(_SkipILLink)' == 'true'"
+          AfterTargets="_PopulateLinkDirWhenSkippingILLink">
+    <ItemGroup>
+      <_AppleToolsLinkedSymbols Include="@(ManagedAssemblyToLink->'%(RootDir)%(Directory)%(Filename).pdb')" />
+      <_AppleToolsExistingSymbols Include="@(_AppleToolsLinkedSymbols)" Condition="Exists('%(Identity)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_AppleToolsExistingSymbols)" DestinationFolder="$(IntermediateLinkDir)" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="FileWrites" />
+    </Copy>
   </Target>
 
   <!-- AppleToolsGeneratedHeaders=true: compile the workload's generated native code

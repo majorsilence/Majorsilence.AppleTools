@@ -77,6 +77,7 @@ static class Tools
         "install_name_tool" => InstallNameTool(args),
         "codesign" => Codesign(args),
         "signing-identity" => SigningIdentityTool(args),
+        "patch-workload" => PatchWorkload(args),
         "strip" => Strip(args),
         "dsymutil" => DSymUtil(args),
         "objc-shims" => ObjCShimsTool(args),
@@ -484,15 +485,18 @@ static class Tools
         return 0;
     }
 
-    // signing-identity --p12 <file> [--password-file <file>] --profile <file.mobileprovision> --bundle-id <id> --out <dir>
+    // signing-identity --p12 <file> [--password-file <file>] --profile <file.mobileprovision> --bundle-id <id> --out <dir> [--install]
     // Stands in for the workload's DetectSigningIdentity (Keychain + ~/Library profile lookup):
     // checks that the profile covers the bundle ID and allows the .p12's certificate, copies it to
     // <dir>/<UUID>.mobileprovision, and prints "thumbprint|profile path without extension|app ID|
-    // distribution type|certificate name|profile name" for the targets. (The workload looks a profile up as
-    // Path.Combine(profileDir, name + ".mobileprovision"), so a rooted path works as the name.)
+    // distribution type|certificate name|profile name" for the targets. (Workloads before 27.2 look a
+    // profile up as Path.Combine(profileDir, name + ".mobileprovision"), so a rooted path works as the
+    // name. 27.2 only searches its profile folders: --install puts the copy there, as Xcode does,
+    // and prints the UUID in place of the path.)
     static int SigningIdentityTool(List<string> args)
     {
         string? p12 = null, passwordFile = null, profilePath = null, bundleId = null, outDir = null;
+        bool install = false;
         for (int i = 0; i < args.Count; i++)
         {
             switch (args[i])
@@ -502,6 +506,7 @@ static class Tools
                 case "--profile": profilePath = NextArg(args, ref i, args[i]); break;
                 case "--bundle-id": bundleId = NextArg(args, ref i, args[i]); break;
                 case "--out": outDir = NextArg(args, ref i, args[i]); break;
+                case "--install": install = true; break;
                 default: throw new AppleToolException($"apple-tools: signing-identity: unknown argument '{args[i]}'.");
             }
         }
@@ -515,8 +520,22 @@ static class Tools
         Directory.CreateDirectory(outDir);
         string copy = Path.Combine(Path.GetFullPath(outDir), profile.Uuid + ".mobileprovision");
         File.Copy(profilePath, copy, overwrite: true);
+        string name = Path.ChangeExtension(copy, null);
+        if (install)
+        {
+            Provisioning.Install(copy, Provisioning.WorkloadProfileFolder());
+            name = profile.Uuid;
+        }
         // One line on stdout only (the targets parse it); nothing on stderr.
-        return Print(string.Join('|', identity.Certificate.Thumbprint, Path.ChangeExtension(copy, null), appId, profile.DistributionType, identity.CommonName, profile.Name));
+        return Print(string.Join('|', identity.Certificate.Thumbprint, name, appId, profile.DistributionType, identity.CommonName, profile.Name));
+    }
+
+    // patch-workload --from <workload task folder> --out <dir>   (see WorkloadPatch)
+    static int PatchWorkload(List<string> args)
+    {
+        var options = Options("patch-workload", args, ["--from", "--out"]);
+        WorkloadPatch.Write(Required(options, "--from", "patch-workload"), Required(options, "--out", "patch-workload"));
+        return 0;
     }
 
     // Options of the form --name <value>, each at most once; anything else is an error.

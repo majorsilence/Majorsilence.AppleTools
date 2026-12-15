@@ -2,13 +2,15 @@ name: iOS Validation
 
 # Majorsilence.AppleTools end to end, from every host family:
 #   build    - on Linux, Windows and macOS, for each supported iOS workload version (pinned with a
-#              rollback file; on Linux installed by apple-tools install-workload):
+#              rollback file; on Linux installed by apple-tools install-workload), with the .NET
+#              SDK that workload is for (matrix.net: 10.0 unless set; 11.0 builds net11.0-ios):
 #              test/ios/IBTest (storyboards, asset catalog) for the simulator and as a device app
 #              signed with a throwaway identity, linked by the zig the package restores from NuGet.
 #   mixed    - on Linux: an iOS app and a macOS tool built by upstream StuDev.AotAnywhere in one
 #              MSBuild process (test/mixed/mixed.proj), so neither package affects the other.
 #   catalyst - on Linux, Windows and macOS, with no Xcode (a stand-in, generated headers and the
-#              package's Mac Catalyst link stubs): IBTest for Mac Catalyst, share extension included.
+#              package's Mac Catalyst link stubs): IBTest for Mac Catalyst, share extension included,
+#              for .NET 10 and .NET 11.
 #   validate - on a Mac: Apple's codesign checks every build's apps, each simulator build runs its
 #              self-tests in a simulator, the signed .ipa files are inspected, the mixed
 #              build's macOS tool runs, and each Mac Catalyst build runs its self-tests on the Mac.
@@ -45,7 +47,7 @@ env:
 
 jobs:
   build:
-    name: ${{ matrix.host }} / iOS ${{ matrix.workload }}
+    name: ${{ matrix.host }} / iOS ${{ matrix.workload }} (.NET ${{ matrix.net || '10.0' }})
     continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
@@ -53,7 +55,7 @@ jobs:
         host: [ linux, windows, macos ]
         # Microsoft.iOS.Sdk versions (the workload's iOS manifest); keep in step with the
         # workloads eng/generate-apple-ios-sysroot.cs builds the link stubs from.
-        workload: [ '26.0.11017', '26.5.10318', '27.0.10722' ]
+        workload: [ '26.0.11017', '26.5.10318', '27.0.10722', '27.2.11078' ]
         experimental: [ false ]
         # Workloads before 26.5 compile storyboards and asset catalogs through /usr/bin/xcrun,
         # so off a Mac they can't build IBTest (the targets stop with an error saying so).
@@ -64,11 +66,15 @@ jobs:
           - { host: linux, runner: "${{ vars.IOS_LINUX_RUNNER || 'ubuntu-latest' }}" }
           - { host: windows, runner: "${{ vars.IOS_WINDOWS_RUNNER || 'windows-latest' }}" }
           - { host: macos, runner: "${{ vars.IOS_MACOS_RUNNER || 'macos-latest' }}" }
+          # The .NET 11 workload (net11.0-ios); the others are .NET 10's.
+          - { workload: '27.2.11078', net: '11.0' }
           # Early warning: whatever iOS workload is newest.
           - { host: linux, runner: "${{ vars.IOS_LINUX_RUNNER || 'ubuntu-latest' }}", workload: latest, experimental: true }
           - { host: windows, runner: "${{ vars.IOS_WINDOWS_RUNNER || 'windows-latest' }}", workload: latest, experimental: true }
           - { host: macos, runner: "${{ vars.IOS_MACOS_RUNNER || 'macos-latest' }}", workload: latest, experimental: true }
     runs-on: ${{ matrix.runner }}
+    env:
+      NET: ${{ matrix.net || '10.0' }}
     defaults:
       run:
         shell: bash
@@ -80,13 +86,13 @@ jobs:
           # Linux: a .NET install the iOS packs can be written into (the default is root's).
           DOTNET_INSTALL_DIR: ${{ matrix.host == 'linux' && format('{0}/dotnet', runner.temp) || '' }}
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: ${{ format('{0}.x', matrix.net || '10.0') }}
 
-      # Runner images can carry a newer SDK (.NET 11 on macOS), which `dotnet` would pick over the
-      # 10.0 installed above; the iOS workload is installed for the 10.0 band, so pin the SDK.
-      - name: Use the .NET 10 SDK
+      # Runner images can carry a newer SDK than the one installed above, which `dotnet` would
+      # pick; the iOS workload is installed for that SDK's band, so pin it.
+      - name: Use the .NET ${{ matrix.net || '10.0' }} SDK
         run: |
-          jq '. + { sdk: { version: "10.0.100", rollForward: "latestFeature" } }' global.json > global.json.new
+          jq --arg v "$NET.100" '. + { sdk: { version: $v, rollForward: "latestFeature" } }' global.json > global.json.new
           mv global.json.new global.json
           dotnet --version
 
@@ -102,9 +108,9 @@ jobs:
           elif [ "${{ matrix.workload }}" = latest ]; then
             dotnet workload install ios
           else
-            # A rollback file pins the iOS manifest; the 10.0.100 band serves every 10.0 SDK.
+            # A rollback file pins the iOS manifest; the N.0.100 band serves every N.0 SDK.
             dotnet workload config --update-mode manifests
-            echo '{ "microsoft.net.sdk.ios": "${{ matrix.workload }}/10.0.100" }' > "$RUNNER_TEMP/rollback.json"
+            echo "{ \"microsoft.net.sdk.ios\": \"${{ matrix.workload }}/$NET.100\" }" > "$RUNNER_TEMP/rollback.json"
             dotnet workload install ios --from-rollback-file "$RUNNER_TEMP/rollback.json"
           fi
           dotnet src/Majorsilence.AppleTools.Cli/bin/Release/net8.0/Majorsilence.AppleTools.Cli.dll doctor || true
@@ -114,12 +120,12 @@ jobs:
 
       # AppleToolsForce: use the tools even on a Mac with Xcode.
       - name: Simulator build
-        run: dotnet build test/ios/IBTest -c Release -r iossimulator-arm64 -p:AppleToolsForce=true
+        run: dotnet build test/ios/IBTest -c Release -r iossimulator-arm64 -p:AppleToolsForce=true -p:IBTestNet=$NET
 
       - name: Signed device build
         run: |
           s="$RUNNER_TEMP/signing"
-          dotnet publish test/ios/IBTest -c Release -r ios-arm64 -p:AppleToolsForce=true \
+          dotnet publish test/ios/IBTest -c Release -r ios-arm64 -p:AppleToolsForce=true -p:IBTestNet=$NET \
             -p:AppleToolsSignP12File="$s/dev.p12" -p:AppleToolsSignP12PasswordFile="$s/dev.p12.password" \
             -p:AppleToolsProvisioningProfile="$s/test.mobileprovision"
 
@@ -130,8 +136,8 @@ jobs:
         run: |
           set -eu
           mkdir -p out
-          tar czf out/IBTest-sim.tar.gz -C test/ios/IBTest/bin/Release/net10.0-ios/iossimulator-arm64 IBTest.app
-          cp test/ios/IBTest/bin/Release/net10.0-ios/ios-arm64/publish/IBTest.ipa out/
+          tar czf out/IBTest-sim.tar.gz -C "test/ios/IBTest/bin/Release/net$NET-ios/iossimulator-arm64" IBTest.app
+          cp "test/ios/IBTest/bin/Release/net$NET-ios/ios-arm64/publish/IBTest.ipa" out/
           echo "${{ matrix.experimental }}" > out/experimental
 
       # Several RuntimeIdentifiers: the workload builds each, then joins them with lipo (off a Mac, ours).
@@ -189,15 +195,21 @@ jobs:
           if-no-files-found: error
 
   catalyst:
-    name: ${{ matrix.host }} / Mac Catalyst 27.0.10722 (no Xcode)
+    name: ${{ matrix.host }} / Mac Catalyst ${{ matrix.workload }} (.NET ${{ matrix.net }}, no Xcode)
     strategy:
       fail-fast: false
       matrix:
+        host: [ linux, windows, macos ]
+        workload: [ '27.0.10722', '27.2.11078' ]
         include:
           - { host: linux, runner: "${{ vars.IOS_LINUX_RUNNER || 'ubuntu-latest' }}" }
           - { host: windows, runner: "${{ vars.IOS_WINDOWS_RUNNER || 'windows-latest' }}" }
           - { host: macos, runner: "${{ vars.IOS_MACOS_RUNNER || 'macos-latest' }}" }
+          - { workload: '27.0.10722', net: '10.0' }
+          - { workload: '27.2.11078', net: '11.0' }
     runs-on: ${{ matrix.runner }}
+    env:
+      NET: ${{ matrix.net }}
     defaults:
       run:
         shell: bash
@@ -208,40 +220,40 @@ jobs:
         env:
           DOTNET_INSTALL_DIR: ${{ matrix.host == 'linux' && format('{0}/dotnet', runner.temp) || '' }}
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: ${{ format('{0}.x', matrix.net) }}
 
-      - name: Use the .NET 10 SDK
+      - name: Use the .NET ${{ matrix.net }} SDK
         run: |
-          jq '. + { sdk: { version: "10.0.100", rollForward: "latestFeature" } }' global.json > global.json.new
+          jq --arg v "$NET.100" '. + { sdk: { version: $v, rollForward: "latestFeature" } }' global.json > global.json.new
           mv global.json.new global.json
 
       - name: Build the tools
         run: dotnet build Majorsilence.AppleTools.slnx -c Release
 
-      - name: Install the Mac Catalyst workload
+      - name: Install the Mac Catalyst workload ${{ matrix.workload }}
         run: |
           set -eu
           if [ "${{ matrix.host }}" = linux ]; then
-            dotnet src/Majorsilence.AppleTools.Cli/bin/Release/net8.0/Majorsilence.AppleTools.Cli.dll install-workload 27.0.10722 --platforms maccatalyst
+            dotnet src/Majorsilence.AppleTools.Cli/bin/Release/net8.0/Majorsilence.AppleTools.Cli.dll install-workload "${{ matrix.workload }}" --platforms maccatalyst
           else
             dotnet workload config --update-mode manifests
-            echo '{ "microsoft.net.sdk.maccatalyst": "27.0.10722/10.0.100" }' > "$RUNNER_TEMP/rollback.json"
+            echo "{ \"microsoft.net.sdk.maccatalyst\": \"${{ matrix.workload }}/$NET.100\" }" > "$RUNNER_TEMP/rollback.json"
             dotnet workload install maccatalyst --from-rollback-file "$RUNNER_TEMP/rollback.json"
           fi
 
       # AppleToolsForce: on the Mac too, use the tools and the stand-in Xcode, not the runner's Xcode.
       - name: Mac Catalyst build
-        run: dotnet build test/ios/IBTest -c Release -r maccatalyst-arm64 -p:AppleToolsForce=true -p:IBTestPlatform=maccatalyst
+        run: dotnet build test/ios/IBTest -c Release -r maccatalyst-arm64 -p:AppleToolsForce=true -p:IBTestPlatform=maccatalyst -p:IBTestNet=$NET
 
       - name: Collect
         run: |
           set -eu
           mkdir -p out
-          tar czf out/IBTest-catalyst.tar.gz -C test/ios/IBTest/bin/Release/net10.0-maccatalyst/maccatalyst-arm64 IBTest.app IBTest.app.dSYM
+          tar czf out/IBTest-catalyst.tar.gz -C "test/ios/IBTest/bin/Release/net$NET-maccatalyst/maccatalyst-arm64" IBTest.app IBTest.app.dSYM
 
       - uses: actions/upload-artifact@v7
         with:
-          name: catalyst-${{ matrix.host }}
+          name: catalyst-${{ matrix.host }}-${{ matrix.workload }}
           path: out/
           if-no-files-found: error
 
@@ -282,7 +294,7 @@ jobs:
           rows=()
           # Every required build must be here; experimental ones may be missing.
           for host in linux windows macos; do
-            for workload in 26.0.11017 26.5.10318 27.0.10722; do
+            for workload in 26.0.11017 26.5.10318 27.0.10722 27.2.11078; do
               [ "$workload" = 26.0.11017 ] && [ "$host" != macos ] && continue  # excluded in the build matrix
               if [ ! -d "apps/ios-$host-$workload" ]; then
                 echo "FAIL $host / iOS $workload: no build"; rows+=("| $host | $workload | **no build** |"); fail=1
@@ -366,9 +378,10 @@ jobs:
 
           # Mac Catalyst builds (no Xcode on any host): signature, the share extension, and the
           # self-tests, run directly on this Mac.
-          for host in linux windows macos; do
-            dir="apps/catalyst-$host"
-            echo "::group::catalyst-$host"
+          for catalyst in linux-27.0.10722 windows-27.0.10722 macos-27.0.10722 linux-27.2.11078 windows-27.2.11078 macos-27.2.11078; do
+            host=${catalyst%%-*}; workload=${catalyst#*-}
+            dir="apps/catalyst-$catalyst"
+            echo "::group::catalyst-$catalyst"
             bad=0
             if [ -f "$dir/IBTest-catalyst.tar.gz" ]; then
               mkdir -p "$dir/app" && tar xzf "$dir/IBTest-catalyst.tar.gz" -C "$dir/app"
@@ -394,7 +407,7 @@ jobs:
               echo "FAIL no Mac Catalyst build"; bad=1
             fi
             echo "::endgroup::"
-            rows+=("| $host (Mac Catalyst) | 27.0.10722 | $([ $bad = 0 ] && echo ok || echo '**failed**') |")
+            rows+=("| $host (Mac Catalyst) | $workload | $([ $bad = 0 ] && echo ok || echo '**failed**') |")
             [ $bad = 0 ] || fail=1
           done
 
