@@ -68,7 +68,7 @@ Add the SDK to the app's project file:
 
 ```xml
 <Project Sdk="Microsoft.NET.Sdk">
-  <Sdk Name="Majorsilence.AppleTools" Version="0.7.0" />
+  <Sdk Name="Majorsilence.AppleTools" Version="0.8.0" />
   <PropertyGroup>
     <TargetFramework>net10.0-ios</TargetFramework>
   </PropertyGroup>

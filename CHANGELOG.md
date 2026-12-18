@@ -3,7 +3,7 @@
 Both packages, `Majorsilence.AppleTools` (the MSBuild SDK) and `Majorsilence.AppleTools.Cli` (the
 `apple-tools` .NET tool), share a version number.
 
-## Unreleased
+## 0.8.0
 
 - **.NET 11 (`net11.0-ios`, `net11.0-maccatalyst`).** The link stubs now also cover the .NET 11
   iOS and Mac Catalyst workload 27.2.11078 (its runtime packs and platform assembly), the .NET 11

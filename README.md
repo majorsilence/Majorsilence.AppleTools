@@ -19,7 +19,7 @@ Then add the SDK to the app's project and build as usual; Native AOT is turned o
 the only way to build iOS apps off a Mac, so the app and its libraries must work under it):
 
 ```xml
-<Sdk Name="Majorsilence.AppleTools" Version="0.7.0" />
+<Sdk Name="Majorsilence.AppleTools" Version="0.8.0" />
 ```
 
 ```sh
@@ -99,8 +99,8 @@ sources compiled with zig on the build host (`tools/launcher/`) and the linker s
 build instead. To pack locally:
 
 ```sh
-dotnet pack src/Majorsilence.AppleTools.Package/Majorsilence.AppleTools.nuproj -c Release -p:Version=0.7.0-dev
-dotnet pack src/Majorsilence.AppleTools.Cli -c Release -p:Version=0.7.0-dev
+dotnet pack src/Majorsilence.AppleTools.Package/Majorsilence.AppleTools.nuproj -c Release -p:Version=0.8.0-dev
+dotnet pack src/Majorsilence.AppleTools.Cli -c Release -p:Version=0.8.0-dev
 ```
 
 The packages go to `artifacts/`. Pushing a tag `v<version>` publishes both to nuget.org
